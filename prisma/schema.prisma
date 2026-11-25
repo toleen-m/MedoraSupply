@@ -1,0 +1,213 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+
+// ---------- Énumérations ----------
+
+enum Role {
+  CLIENT
+  ADMIN
+}
+
+enum ProductCategory {
+  PROTECTION
+  DESINFECTION
+  SOINS_ET_PANSEMENTS
+  EQUIPEMENT
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  CANCELED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  COMPLETED
+}
+
+// ---------- Modèles ----------
+
+model User {
+  id        String   @id @default(cuid())
+  clerkId   String   @unique
+  name      String
+  email     String   @unique
+  role      Role     @default(CLIENT)
+  deletedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  panier    Panier?
+  orders    Order[]
+}
+
+
+model Product {
+  id          String   @id @default(cuid())
+  name        String
+  description String
+  category    ProductCategory
+  priceCents   Int
+  stock       Int
+  saleFormat  String
+  imageUrl    String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  priceTiers  ProductPriceTier[]
+  quantities  ProductQuantityOption[]
+  panierItems PanierItem[]
+  orderItems  OrderItem[]
+
+  @@index([name])
+  @@index([category])
+  @@index([isActive])
+}
+
+model ProductPriceTier {
+  id              String  @id @default(cuid())
+  productId       String
+  minQuantite     Int
+  maxQuantite     Int?
+  unitPriceCents  Int
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, minQuantite])
+}
+
+model ProductQuantityOption {
+  id        String @id @default(cuid())
+  productId String
+  quantite  Int
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, quantite])
+}
+
+
+model Panier {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items PanierItem[]
+}
+
+model PanierItem {
+  id        String @id @default(cuid())
+  panierId  String
+  productId String
+  quantite  Int
+
+  panier  Panier  @relation(fields: [panierId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@unique([panierId, productId])
+  @@index([productId])
+}
+
+model Order {
+  id           String      @id @default(cuid())
+  userId       String
+  status       OrderStatus @default(PENDING)
+  subtotalCents Int
+  tpsCents      Int
+  tvqCents      Int
+  totalCents    Int
+  receiptSentAt  DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  user     User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items    OrderItem[]
+  payments Payment[]
+  refunds  Refund[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id             String @id @default(cuid())
+  orderId        String
+  productId      String?
+  quantite       Int
+  unitPriceCents Int
+  productName    String
+  saleFormat     String
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model Payment {
+  id                      String        @id @default(cuid())
+  orderId                 String
+  status                  PaymentStatus @default(PENDING)
+  amountCents             Int
+  stripeSessionId         String?       @unique
+  stripePaymentIntentId   String?       @unique
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+}
+
+
+model Refund {
+  id              String       @id @default(cuid())
+  orderId         String
+  amountCents     Int
+  status          RefundStatus @default(REQUESTED)
+  raison          String
+  stripeRefundId  String?      @unique
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([status])
+}
+
+
+model WebhookEvent {
+  id         String   @id @default(cuid())
+  stripeEventId String @unique
+  type       String
+  receivedAt DateTime @default(now())
+}
+
