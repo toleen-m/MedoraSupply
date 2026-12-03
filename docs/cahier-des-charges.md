@@ -1,6 +1,6 @@
 # Cahier des charges — MedoraSupply
 
-**Plateforme de gestion de congrès et de journées scientifiques**
+**Plateforme de boutique en ligne pour des fournitures médicales**
 
 | | |
 |---|---|
@@ -40,7 +40,7 @@ Public cible : Hôpitaux, cliniques, cabinets médicaux et dentaires, centres de
 
 ### 1.4 Analyse de la concurrence
 
-| Solution | Forces | Faiblesses pour notre public |
+| Solution | Forces | Notre avantage |
 |---|---|---|
 | Medline Canada | Grand choix de produits médicaux  | Une application simple, conçue pour notre projet scolaire |
 | McKesson Canada  |  Réseau de distribution et choix de produits. | Une commande facile avec un panier clair. |
@@ -69,7 +69,7 @@ Hôpitaux, cliniques, cabinets médicaux et dentaires, centres de soins et autre
 
 | | |
 |---|---|
-| Profil | Sophie travaille dans une clinique au Québec. Elle doit commander régulièrement des gants, des masques, des blouses et d'autres fournitures médicales. Elle utilise un ordinateur pour son travail. |
+| Profil | Marie travaille dans une clinique au Québec. Elle doit commander régulièrement des gants, des masques, des blouses et d'autres fournitures médicales. Elle utilise un ordinateur pour son travail. |
 | Objectifs | Elle veut acheter les bons produits rapidement, respecter le budget de la clinique et s'assurer que les produits sont disponibles. |
 | Irritants | Elle perd du temps à chercher les produits; Elle doit comparer les prix et les quantités de different fournisseurs; Elle n'aime pas les frais cachés |
 | Comportements | Elle utilise son ordinateur au travail. Elle compare les produits et les prix en ligne. Elle préfère une application claire, professionnelle et facile à utiliser. |
@@ -98,36 +98,43 @@ MedoraSupply utilise un modèle **unique**, obligatoire pour une équipe de 2 ca
 
 ### 3.1 grille tarifaire
 
-| Produit | Prix(CAD) | Ce qui est inclus | Quantite possibles | 
-|---|---|---|---|
-| Gants medicaux | 12.99 $ | Boite de 100 gants. | 1, 2, 5, 10, 20, 30 boites |
-| Masques médicaux | 9,99 $ | Boîte de 50 masques | 1, 2, 5, 10, 20, 30 boîtes |
-| Désinfectant pour les mains | 7,99 $ | Flacon de 500 ml | 1, 2, 5, 10, 20 flacons |
-| Blouses médicales jetables | 24,99 $ | Paquet de 10 blouses | 1, 2, 5, 10 paquets |
-| Charlottes médicales | 8,99 $ | Paquet de 100 unités | 1, 2, 5, 10, 20 paquets |
-| Couvre-chaussures jetables | 11,99 $ | Paquet de 100 unités | 1, 2, 5, 10, 20 paquets |
-| Lingettes désinfectantes | 14,99 $ | Contenant de 160 lingettes | 1, 2, 5, 10 contenants |
-| Bandages adhésifs | 5,99 $ | Boîte de 100 bandages | 1, 2, 5, 10, 20 boîtes |
-| Ruban médical | 4,99 $ | Rouleau de 2,5 cm × 9 m | 1, 2, 5, 10, 20 rouleaux |
-| Seringues médicales | 15,99 $ | Boîte de 100 seringues | 1, 2, 5, 10 boîtes |
-| Aiguilles médicales | 12,99 $ | Boîte de 100 aiguilles | 1, 2, 5, 10 boîtes |
-| Thermomètre numérique | 18,99 $ | 1 thermomètre | 1, 2, 5, 10 unités |
-| Stéthoscope | 34,99 $ | 1 stéthoscope | 1, 2, 5, 10 unités |
-| Compresses alcoolisées | 7,49 $ | Boîte de 100 tampons | 1, 2, 5, 10, 20 boîtes |
+| Produit | Prix par boite, flacon, paquet, contenant ou rouleau(CAD) | Ce qui est inclus |
+|---|---|---|
+| Gants medicaux | 12,99 $ | Boite de 100 gants. |
+| Masques médicaux | 9,99 $ | Boîte de 50 masques |
+| Désinfectant pour les mains | 7,99 $ | Flacon de 500 ml |
+| Blouses médicales jetables | 24,99 $ | Paquet de 10 blouses |
+| Charlottes médicales | 8,99 $ | Paquet de 100 unités |
+| Couvre-chaussures jetables | 11,99 $ | Paquet de 100 unités |
+| Lingettes désinfectantes | 14,99 $ | Contenant de 160 lingettes |
+| Bandages adhésifs | 5,99 $ | Boîte de 100 bandages |
+| Ruban médical | 4,99 $ | Rouleau de 2,5 cm × 9 m |
+| Seringues médicales | 15,99 $ | Boîte de 100 seringues |
+| Aiguilles médicales | 12,99 $ | Boîte de 100 aiguilles |
+| Thermomètre numérique | 18,99 $ | 1 thermomètre |
+| Stéthoscope | 34,99 $ | 1 stéthoscope |
+| Compresses alcoolisées | 7,49 $ | Boîte de 100 tampons |
+
+Le client choisit librement la quantité (nombre entier ≥ 1). La quantité est refusée uniquement si elle dépasse le stock disponible (RM-02). Le montant d'une ligne = prix unitaire × quantité.
 
 
-> on se concentre sur ces categories: Protection : gants, masques médicaux, blouses, charlottes. Désinfection : désinfectant pour les mains, lingettes désinfectantes, compresses alcoolisées. Soins et pansements : compresses de gaze, bandages, ruban médical. Équipement : thermomètre et oxymètre.
+> Catégories des produits (enum `ProductCategory`) :
+> - **Protection** (`PROTECTION`) : gants médicaux, masques médicaux, blouses médicales jetables, charlottes médicales, couvre-chaussures jetables.
+> - **Désinfection** (`DESINFECTION`) : désinfectant pour les mains, lingettes désinfectantes, compresses alcoolisées.
+> - **Soins et pansements** (`SOINS_ET_PANSEMENTS`) : bandages adhésifs, ruban médical.
+> - **Injection** (`INJECTION`) : seringues médicales, aiguilles médicales.
+> - **Équipement** (`EQUIPEMENT`) : thermomètre numérique, stéthoscope.
 
 
 ### 3.2 Taxes : exemples de calcul
 
-Les prix sont affichés **avant taxes**. La TPS (5 %) et la TVQ (9,975 %) sont calculées sur le montant après rabais, **en cents**, et arrondies taxe par taxe.
+Les prix sont affichés **avant taxes**. La TPS (5 %) et la TVQ (9,975 %) sont calculées sur le sous-total, **en cents**, et arrondies taxe par taxe.
 
-| Achat | Sous-total | TPS | TVQ | Total |
+| Exemple | Sous-total | TPS | TVQ | Total |
 |---|---:|---:|---:|---:|
-| Gants médicaux  | 12,99 $ | 0,65 $ | 1,30 $ | **14,94 $** |
-| Masques médicaux (2 boites) | 19,98 $ | 1,00 $ | 1,99 $ | **22,97 $** |
-| Bandages adhésifs (10 boites) | 59,90 $ | 3,00 $ | 5,98 $ | **68,88 $** |
+| Exemple 1 | 12,99 $ | 0,65 $ | 1,30 $ | **14,94 $** |
+| Exemple 2 | 19,98 $ | 1,00 $ | 1,99 $ | **22,97 $** |
+| Exemple 3 | 59,90 $ | 3,00 $ | 5,98 $ | **68,88 $** |
 
 
 ### 3.3 Les cas de paiement
@@ -151,7 +158,7 @@ Les prix sont affichés **avant taxes**. La TPS (5 %) et la TVQ (9,975 %) sont c
 | `payment_intent.succeeded` | Le paiement est réussi. | Le serveur met à jour le paiement au statut « Réussi » et la commande au statut « Payée ».  |
 | `payment_intent.payment_failed` | Le paiement est refusé ou échoue. | Le serveur enregistre l'échec du paiement et permet au client de réessayer. | 
 | `checkout.session.expired` | Le client ne termine pas le paiement avant l'expiration de la session. | Le serveur enregistre l'expiration et conserve la commande comme non payée. | 
-| `charge.refunded` | Un remboursement est effectué sur un paiement. | Le serveur met à jour le remboursement et le statut de la commande selon le montant remboursé. |
+| `charge.refunded` | Un remboursement est effectué sur un paiement. | Le serveur met à jour le remboursement complets et le statut de la commande. |
 
 
 ---
@@ -162,9 +169,9 @@ Les prix sont affichés **avant taxes**. La TPS (5 %) et la TVQ (9,975 %) sont c
 |---|---|
 | Consultation du catalogue de fournitures médicales. | Application mobile native |
 | Consultation des descriptions et des prix des produits.  | Paiement en plusieurs devises |
-| Affichage des produits vendus en lots ou en grandes quantités. | Vente de produits directement aux particuliers. |
+| Affichage du format de vente des produits (boîte, flacon, paquet, contenant, rouleau). | Vente de produits directement aux particuliers. |
 | Sélection des produits et des quantités souhaitées. | Fabrication ou personnalisation des produits médicaux.  |
-| Affichage des prix de gros et des tarifs selon les quantités commandées. | Gestion des opérations internes des établissements de santé.  |
+| Calcul du montant de chaque ligne selon la quantité choisie (prix unitaire × quantité). | Gestion des opérations internes des établissements de santé.  |
 | Ajout, modification et retrait de produits dans le panier. | Abonnement |
 | Calcul du sous-total, des taxes applicables et du montant total. | Interface en anglais |
 | Paiement Stripe Checkout (paiement unique) |  |
@@ -216,7 +223,7 @@ Le diagramme de cas d'utilisation est dans `docs/cas-d-utilisation.png`.
 
 | | |
 |---|---|
-| Acteur principal | Participant |
+| Acteur principal | Client |
 | Acteurs secondaires | Stripe, service de courriel |
 | Préconditions | Le client est connecté. Le panier contient au moins un produit. Les quantités demandées sont disponibles. |
 | Postconditions | La commande est enregistrée. Si le paiement est confirmé par Stripe, la commande passe au statut `PAID` et une confirmation est envoyée au client. |
@@ -269,7 +276,7 @@ Le diagramme de cas d'utilisation est dans `docs/cas-d-utilisation.png`.
 - **6a.** La signature du webhook est invalide : l'événement est rejeté.
 - **7a.** Le montant ne correspond pas à celui de la commande : le système ne confirme pas le paiement.
 
-### 5.4 Description textuelle — UC-10 Consulter la confirmation et le reçu
+### 5.5 Description textuelle — UC-10 Consulter la confirmation et le reçu
 
 | | |
 |---|---|
@@ -290,7 +297,7 @@ Le diagramme de cas d'utilisation est dans `docs/cas-d-utilisation.png`.
 - **2b.** Le paiement a échoué : le système affiche un message d'échec et propose de réessayer.
 - **5a.** L'envoi du courriel échoue : la commande reste payée et le système conserve la possibilité de renvoyer le reçu.
 
-### 5.4 Description textuelle — UC-12 Demander un remboursement
+### 5.6 Description textuelle — UC-12 Demander un remboursement
 
 | | |
 |---|---|
@@ -312,7 +319,7 @@ Le diagramme de cas d'utilisation est dans `docs/cas-d-utilisation.png`.
 - **2b.** La commande appartient à un autre client : le système refuse l'accès.
 - **4a.** Les informations obligatoires sont manquantes : le système demande de compléter la demande.
 
-### 5.4 Description textuelle — UC-13 Traiter une demande de remboursement
+### 5.7 Description textuelle — UC-13 Traiter une demande de remboursement
 
 | | |
 |---|---|
@@ -394,7 +401,7 @@ Tailles : **S** (petite, moins d'une journée), **M** (moyenne, deux ou trois jo
 **US-05 — Consulter les descriptions et les prix des produits**
 
 1. **Étant donné** que je consulte le catalogue, **quand** je sélectionne un produit, **alors** je vois sa description, son prix et son format de vente.
-2. **Étant donné** qu'un produit possède plusieurs tarifs selon la quantité, **quand** je consulte ses informations, **alors** je vois les prix correspondant aux quantités proposées.
+2. **Étant donné** que je consulte un produit, **quand** je choisis une quantité, **alors** je vois le prix unitaire et le montant correspondant (prix unitaire × quantité).
 
 **US-06 — Ajouter, modifier ou retirer des produits de mon panier**
 
@@ -446,7 +453,7 @@ Tailles : **S** (petite, moins d'une journée), **M** (moyenne, deux ou trois jo
 2. **Étant donné** que je consulte une demande, **quand** je l'accepte, **alors** le système transmet le remboursement à Stripe.
 3. **Étant donné** que je consulte une demande, **quand** je la refuse, **alors** son statut passe à `REJECTED` et le client est informé de la décision.
 4. **Étant donné** que Stripe confirme le remboursement, **quand** le serveur reçoit un webhook valide, **alors** le remboursement passe au statut `COMPLETED`.
-5. **Étant donné** que Stripe rencontre une erreur pendant le remboursement, **quand** le serveur reçoit l'information d'échec, **alors** le remboursement n'est pas marqué comme terminé.
+5. **Étant donné** que Stripe rencontre une erreur pendant le remboursement, **quand** le serveur reçoit l'information d'échec, **alors** le remboursement passe au statut `FAILED` et n'est pas marqué comme terminé.
 
 **US-14 — Ajouter, modifier et supprimer des produits**
 
@@ -470,10 +477,10 @@ Tailles : **S** (petite, moins d'une journée), **M** (moyenne, deux ou trois jo
 |---|---|---|
 | RM-01 | Un client doit posséder un compte et être connecté pour passer une commande. | Clerk et contrôle d'accès |
 | RM-02 | Un produit ne peut pas être ajouté au panier si la quantité demandée n'est pas disponible en stock. | Vérification du stock côté serveur |
-| RM-03 | Les quantités commandées doivent respecter les formats de vente proposés pour chaque produit (boîte, lot, paquet, etc.). | Validation serveur |
+| RM-03 | Le client choisit librement la quantité, exprimée dans le format de vente du produit (boîte, flacon, paquet, etc.). La quantité doit être un nombre entier d'au moins 1. | Validation serveur (Zod) |
 | RM-04 | Le prix d'un produit doit être affiché clairement avant l'achat. | Affichage dans le catalogue |
-| RM-05 | Les prix de gros peuvent varier selon la quantité commandée. Le système doit appliquer le tarif correspondant à la quantité sélectionnée. | Gestion des prix par quantité |
-| RM-06 | Le sous-total, la TPS (5 %) et la TVQ (9,975 %) doivent être affichés séparément avant le paiement. | Calcul des taxes côté serveur |
+| RM-05 | Chaque produit a un prix unitaire fixe. Le montant d'une ligne est égal au prix unitaire multiplié par la quantité. | Calcul côté serveur |
+| RM-06 | Le sous-total, la TPS (5 %) et la TVQ (9,975 %) sont calculees en cents (arrondies taxe par taxe) et doivent être affichés séparément avant le paiement. | Calcul des taxes côté serveur |
 | RM-07 | Le prix et le nom des produits sont copiés dans les lignes de commande au moment de l'achat et ne changent plus, même si le catalogue est modifié par la suite. | OrderItem (copie des données) |
 | RM-08 | Le prix et les taxes de la commande doivent être recalculés côté serveur à partir des données enregistrées. Aucun montant envoyé par le navigateur ne doit être considéré comme fiable. | Calcul côté serveur |
 | RM-09 | Tous les montants doivent être enregistrés en cents (Int) afin d'éviter les erreurs liées aux nombres décimaux. | Modèle de données Prisma |
@@ -510,14 +517,14 @@ Tailles : **S** (petite, moins d'une journée), **M** (moyenne, deux ou trois jo
 | ENF-09 | Fiabilité | Le système doit empêcher les doubles commandes et les doubles traitements de paiement, même lorsque Stripe envoie plusieurs fois le même événement. |
 | ENF-10 | Accessibilité | Les formulaires et les principales fonctionnalités sont utilisables au clavier. Les contrastes visuels visent le niveau AA des WCAG 2.1. |
 | ENF-11 | Compatibilité | La plateforme fonctionne sur les deux dernières versions de Chrome, Firefox, Safari et Edge, sur ordinateur, tablette et téléphone. |
-| ENF-12 | Maintenabilité | Les calculs de prix, de prix de gros et de taxes sont couverts par des tests unitaires. Le parcours d'achat et la confirmation du paiement sont couverts par au moins un test de bout en bout. |
+| ENF-12 | Maintenabilité | Les calculs de prix et de taxes sont couverts par des tests unitaires. Le parcours d'achat et la confirmation du paiement sont couverts par au moins un test de bout en bout. |
 | ENF-13 | Intégrité des données | Les mises à jour du stock et la création des commandes doivent être effectuées de manière cohérente, même lorsque plusieurs clients commandent simultanément. |
 
 ---
 
 ## 9. Modèle de données
 
-Le diagramme de classes complet est dans `docs/diagramme-de-classe.png`.
+Le diagramme de classes complet est dans `docs/classes.md`.
 
 ### 9.1 Classes
 
@@ -525,12 +532,10 @@ Le diagramme de classes complet est dans `docs/diagramme-de-classe.png`.
 |---|---|
 | User | id, clerkId, name, email, role (Role), deletedAt? |
 | Product | id, name, description, category (ProductCategory), priceCents, saleFormat, stock, imageUrl?, isActive |
-| ProductPriceTier | id, productId, minQuantite, maxQuantite?, unitPriceCents |
-| ProductQuantityOption | id, productId, quantite |
 | Panier | id, userId |
 | PanierItem | id, panierId, productId, quantite |
-| Order | id, userId, status (OrderStatus), subtotalCents, tpsCents, tvqCents, totalCents, receiptSentAt |
-| OrderItem | id, orderId, productId, quantite, unitPriceCents, productName, saleFormat |
+| Order | id, userId, status (OrderStatus), subtotalCents, tpsCents, tvqCents, totalCents, receiptSentAt? |
+| OrderItem | id, orderId, productId?, quantite, unitPriceCents, productName, saleFormat |
 | Payment | id, orderId, status (PaymentStatus), amountCents, stripeSessionId?, stripePaymentIntentId? |
 | Refund | id, orderId, amountCents, status (RefundStatus), raison, stripeRefundId? |
 | WebhookEvent | id, stripeEventId, type, receivedAt |
@@ -541,14 +546,11 @@ Le diagramme de classes complet est dans `docs/diagramme-de-classe.png`.
 | Relation | Multiplicités |
 |---|---|
 | User passe Order | 1 — 0..* |
-| User possede Panier | 1 — 1 |
+| User possede Panier | 1 — 0..1 |
 | Panier contient PanierItem | 1 — 0..*  |
 | PanierItem concerne Product| 0..* — 1 |
-| Product propose ProductPriceTier | 1 — 0..* | 
-| Product propose ProductQuantityOption | 1 — 0..* |
 | Order contient OrderItem | 1 — 1..* |
 | OrderItem concerne Product | 0..* — 0..1 |
-| Product concerne OrderItem | 1 — 0..* |
 | Order possede Payment | 1 — 0..* |
 | Order recoit Refund | 1 — 0..* |
 
@@ -559,15 +561,15 @@ Le diagramme de classes complet est dans `docs/diagramme-de-classe.png`.
 | Role | CLIENT, ADMIN |
 | OrderStatus | PENDING, PAID, CANCELED, REFUNDED |
 | PaymentStatus | PENDING, SUCCEEDED, FAILED |
-| RefundStatus | REQUESTED, APPROVED, REJECTED, COMPLETED |
-| ProductCategory | PROTECTION, DESINFECTION, SOINS_ET_PANSEMENTS EQUIPEMENT |
+| RefundStatus | REQUESTED, APPROVED, REJECTED, COMPLETED, FAILED |
+| ProductCategory | PROTECTION, DESINFECTION, SOINS_ET_PANSEMENTS, INJECTION, EQUIPEMENT |
 
 
 ### 9.4 Choix de modélisation
 
 - **Montants en cents** (`Int`) partout : aucun nombre à virgule pour l'argent.
 - **Gestion des rôles** : les clients et les administrateurs sont représentés par la classe `User`. Le champ `role` permet de distinguer les deux types d'utilisateurs (`CLIENT` et `ADMIN`).
-- **Prix selon les quantités** : la classe `ProductPriceTier` permet de définir différents tarifs pour un même produit selon la quantité commandée. Cela permet de proposer des prix de gros.
+- **Prix unitaire fixe** : `Product.priceCents` est le prix d'une unité de vente (boîte, flacon, paquet…). Le client choisit librement la quantité ; le montant d'une ligne = `priceCents` × `quantite`. La seule limite est le stock disponible (RM-02).
 - **Gestion du panier** : les classes `Panier` et `PanierItem` sont séparées de `Order` et `OrderItem`. Le panier permet au client de préparer et de modifier ses achats avant de confirmer sa commande.
 - **Snapshot des produits** : `OrderItem` conserve le nom du produit et son prix unitaire au moment de l'achat. Ainsi, une modification ultérieure du catalogue ne change pas les anciennes commandes.
 - **Relation Order–OrderItem** : une commande contient une ou plusieurs lignes de produits. Chaque ligne conserve la quantité, le nom du produit et le prix payé.
@@ -596,96 +598,6 @@ Le diagramme de séquence pour demande et traitement d’un remboursement est da
 
 Maquettes pas fait a cause de manque de temps.
 
-### 11.1 Catalogue de fournitures médicales
-
-- Titre : « Nos fournitures médicales ».
-- Affichage des produits sous forme de cartes avec une image, un nom, une description et un prix.
-- Catégories : Gants médicaux, masques médicaux, bandages adhésifs, désinfectants et autres fournitures.
-- Affichage du prix de base et des prix selon les quantités commandées.
-- Affichage du stock disponible.
-- Bouton « Voir les détails » pour chaque produit.
-- Barre de recherche pour trouver rapidement un produit.
-- Bouton « Ajouter au panier ».
-
-### 11.2 Détails du produit et sélection des quantités
-
-- Titre du produit, image et description.
-- Affichage du format de vente (ex. : boîte de 100 gants).
-- Affichage des prix selon les quantités :
-  - 1 boîte : 12,99 $
-  - 2 boîtes : prix correspondant au tarif applicable.
-  - 5 boîtes : prix correspondant au tarif applicable.
-  - 10 boîtes : prix correspondant au tarif applicable.
-- Sélecteur de quantité (− / +).
-- Affichage du prix unitaire selon la quantité sélectionnée.
-- Affichage du sous-total.
-- Indication du stock disponible.
-- Bouton « Ajouter au panier ».
-
-### 11.3 Panier et récapitulatif de commande
-
-- Titre : « Mon panier ».
-- Liste des produits sélectionnés avec leur image, nom, prix unitaire et quantité.
-- Possibilité de modifier les quantités ou de retirer un produit.
-- Affichage du sous-total.
-- Affichage des taxes :
-  - TPS (5 %).
-  - TVQ (9,975 %).
-- Affichage du montant total avant le paiement.
-- Bouton « Passer à la commande ».
-
-### 11.4 Paiement (Stripe Checkout)
-
-- Redirection vers la page sécurisée hébergée par Stripe.
-- Nom de la boutique : « MedoraSupply ».
-- Affichage du montant total à payer.
-- Champs de paiement sécurisés :
-  - Adresse courriel.
-  - Numéro de carte.
-  - Date d'expiration.
-  - CVC.
-- Bouton « Payer ».
-- Possibilité d'utiliser une autre carte en cas d'échec.
-- Les données complètes de carte ne sont jamais enregistrées dans la base de données MedoraSupply.
-
-### 11.5 Confirmation de commande
-
-- Icône de confirmation verte.
-- Message : « Merci pour votre commande ! »
-- Affichage du numéro de commande.
-- Affichage de la date de commande.
-- Liste des produits commandés et de leurs quantités.
-- Affichage du sous-total, de la TPS, de la TVQ et du montant total payé.
-- Mention : « Votre reçu a été envoyé par courriel ».
-- Bouton « Consulter mes commandes ».
-- Bouton « Retourner au catalogue ».
-
-### 11.6 États d'erreur et états vides
-
-| État | Ce qui est affiché | Lien |
-|---|---|---|
-| Produit indisponible | Message indiquant que le produit n'est plus disponible. | RM-02 |
-| Quantité supérieure au stock | Message indiquant la quantité maximale disponible. | RM-02 |
-| Panier vide | « Votre panier est vide » avec un lien vers le catalogue. | US-06 |
-| Carte refusée | Message d'erreur indiquant que le paiement a échoué et proposant de réessayer. | US-10 |
-| Paiement abandonné | « Votre paiement n'a pas été finalisé. Vous pouvez retourner à votre panier. » | UC-08 |
-| Paiement confirmé | Message de confirmation avec le numéro de commande et le montant payé. | US-09 |
-| Commandes vides | « Vous n'avez pas encore passé de commande » avec un lien vers le catalogue. | US-11 |
-| Demande de remboursement envoyée | Message confirmant que la demande a été transmise à l'administrateur. | US-12 |
-| Remboursement refusé | Message indiquant que la demande de remboursement a été refusée. | US-13 |
-| Remboursement effectué | Message confirmant le remboursement sur le moyen de paiement initial. | US-13 |
-
-### 11.7 Interface administrateur
-
-- Tableau de bord présentant les commandes et les produits.
-- Gestion du catalogue : ajouter, modifier et supprimer des produits.
-- Gestion des prix selon les quantités.
-- Consultation des stocks disponibles.
-- Consultation des commandes des clients.
-- Consultation des demandes de remboursement.
-- Possibilité d'accepter ou de refuser une demande de remboursement.
-- Affichage du statut des commandes et des paiements.
-
 ---
 
 ## 12. Planification
@@ -697,7 +609,7 @@ Maquettes pas fait a cause de manque de temps.
 |---|---|---|
 | 3 | Définition des besoins, rédaction du cahier des charges, schéma Prisma, première migration, données de départ et journal IA. | **Lab 1 — Cahier des charges v1.0** |
 | 4 | Authentification avec Clerk, gestion des rôles CLIENT et ADMIN et création du catalogue de produits. | Catalogue fonctionnel |
-| 5 | Développement du back-end et du panier, gestion des quantités, prix selon les volumes et calcul du sous-total. | **Lab 2 — Back-end et panier** |
+| 5 | Développement du back-end et du panier, gestion des quantités selon le stock et calcul du sous-total. | **Lab 2 — Back-end et panier** |
 | 7 | Calcul de la TPS et de la TVQ, affichage du récapitulatif de commande et intégration de Stripe Checkout. | Début de l'intégration des paiements |
 | 8 | Gestion des paiements, intégration des webhooks Stripe, confirmation des commandes et envoi des reçus par courriel. | **Lab 3 — Intégration Stripe** |
 | 9 | Gestion des commandes, demandes de remboursement et interface administrateur. | Gestion des commandes et remboursements |
@@ -716,21 +628,21 @@ Maquettes pas fait a cause de manque de temps.
 
 | Story | Cas d'utilisation | Règles métier | Vérification |
 |---|---|---|---|
-| US-01 | UC-01 | RM-03 | Vérifier que les produits disponibles apparaissent dans le catalogue avec leur nom et leur prix. |
-| US-02 | UC-02 | RM-03 | Rechercher un produit par son nom et vérifier les résultats. |
-| US-03 | UC-04 | RM-11 | Vérifier qu'un visiteur peut créer un compte avec Clerk. |
-| US-04 | UC-05 | RM-11 | Vérifier qu'un utilisateur peut se connecter à son compte. |
-| US-05 | UC-03 | RM-03 | Vérifier que les descriptions et les prix des produits sont affichés correctement. |
-| US-06 | UC-06 | RM-02 | Ajouter, modifier et retirer des produits du panier. Vérifier les quantités disponibles. |
-| US-07 | UC-07 | RM-04, RM-12, RM-13 | Vérifier le sous-total, la TPS, la TVQ et le total avant le paiement. |
-| US-08 | UC-08, UC-09 | RM-04, RM-05, RM-12, RM-13, RM-14 | Effectuer un paiement de test avec Stripe et vérifier que la commande est marquée comme payée uniquement après confirmation. |
-| US-09 | UC-10 | RM-05, RM-10, RM-14 | Vérifier qu'un reçu est envoyé après un paiement confirmé et qu'un webhook reçu deux fois ne génère pas deux reçus. |
-| US-10 | UC-09 | RM-06 | Simuler un paiement refusé et vérifier que le client peut réessayer sans que la commande soit marquée comme payée. |
-| US-11 | UC-11 | — | Vérifier que le client peut consulter ses commandes précédentes. |
-| US-12 | UC-12 | RM-09 | Vérifier qu'un client peut demander un remboursement pour une commande payée. |
-| US-13 | UC-13 | RM-09 | Vérifier que l'administrateur peut accepter ou refuser une demande et que le remboursement accepté est traité par Stripe. |
-| US-14 | UC-14 | RM-07 | Ajouter, modifier et supprimer un produit en tant qu'administrateur. |
-| US-15 | UC-15 | RM-08 | Vérifier que l'administrateur peut consulter et gérer les commandes. |
+| US-01 | UC-01 | RM-04, RM-22 | Vérifier que les produits actifs apparaissent dans le catalogue avec leur nom et leur prix, et qu'un produit indisponible est signalé. |
+| US-02 | UC-02 | RM-04, RM-22 | Rechercher un produit par son nom et vérifier les résultats. |
+| US-03 | UC-04 | RM-01 | Vérifier qu'un visiteur peut créer un compte avec Clerk. |
+| US-04 | UC-05 | RM-01 | Vérifier qu'un utilisateur peut se connecter à son compte. |
+| US-05 | UC-03 | RM-03, RM-04, RM-05 | Vérifier que la description, le format de vente et le prix unitaire sont affichés correctement. |
+| US-06 | UC-06 | RM-02, RM-03, RM-05 | Ajouter, modifier et retirer des produits du panier. Vérifier qu'une quantité supérieure au stock est refusée. |
+| US-07 | UC-07 | RM-06, RM-08 | Vérifier le sous-total, la TPS, la TVQ et le total avant le paiement. |
+| US-08 | UC-08, UC-09 | RM-01, RM-07, RM-10, RM-11, RM-12, RM-21 | Effectuer un paiement de test avec Stripe et vérifier que la commande est marquée comme payée uniquement après confirmation. |
+| US-09 | UC-10 | RM-13, RM-23 | Vérifier qu'un reçu est envoyé après un paiement confirmé et qu'un webhook reçu deux fois ne génère pas deux reçus. |
+| US-10 | UC-09 | RM-12 | Simuler un paiement refusé et vérifier que le client peut réessayer sans que la commande soit marquée comme payée. |
+| US-11 | UC-11 | RM-14 | Vérifier que le client peut consulter ses commandes précédentes et pas celles d'un autre client. |
+| US-12 | UC-12 | RM-14, RM-17 | Vérifier qu'un client peut demander un remboursement pour une commande payée. |
+| US-13 | UC-13 | RM-18, RM-19, RM-20 | Vérifier que l'administrateur peut accepter ou refuser une demande et que le remboursement accepté est traité par Stripe. |
+| US-14 | UC-14 | RM-15, RM-22 | Ajouter, modifier et supprimer un produit en tant qu'administrateur. |
+| US-15 | UC-15 | RM-16 | Vérifier que l'administrateur peut consulter et gérer les commandes. |
 
 ---
 

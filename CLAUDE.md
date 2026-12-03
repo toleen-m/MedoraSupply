@@ -24,7 +24,8 @@ Next.js (App Router, TypeScript strict) . Tailwind . Prisma + PostgreSQL (Neon) 
 # Regles metier (cahier des charges)
 - RM-01 Un client doit être connecté pour passer une commande (Clerk).
 - RM-02 La quantité ajoutée au panier ne doit jamais dépasser le stock disponible (vérification côté serveur).
-- RM-05 Le prix appliqué doit correspondre au tarif selon la quantité commandée.
+- RM-05 Prix unitaire fixe par produit : montant d'une ligne = `priceCents` × quantité (quantité libre, limitée par le stock).
+- RM-06 Le sous-total, la TPS (5 %) et la TVQ (9,975 %) sont calculees en cents (arrondies taxe par taxe).
 - RM-07 Le nom et le prix des produits sont copiés dans `OrderItem` au moment de l'achat (snapshot).
 - RM-08 Le prix et les taxes doivent toujours être recalculés côté serveur à partir de la base de données.
 - RM-09 Tous les montants sont enregistrés en cents (`Int`).

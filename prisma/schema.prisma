@@ -24,6 +24,7 @@ enum ProductCategory {
   PROTECTION
   DESINFECTION
   SOINS_ET_PANSEMENTS
+  INJECTION
   EQUIPEMENT
 }
 
@@ -45,6 +46,7 @@ enum RefundStatus {
   APPROVED
   REJECTED
   COMPLETED
+  FAILED
 }
 
 // ---------- Modèles ----------
@@ -69,7 +71,7 @@ model Product {
   name        String
   description String
   category    ProductCategory
-  priceCents   Int
+  priceCents  Int      // prix d'une unité de vente ; ligne = priceCents × quantite
   stock       Int
   saleFormat  String
   imageUrl    String?
@@ -77,36 +79,12 @@ model Product {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  priceTiers  ProductPriceTier[]
-  quantities  ProductQuantityOption[]
   panierItems PanierItem[]
   orderItems  OrderItem[]
 
   @@index([name])
   @@index([category])
   @@index([isActive])
-}
-
-model ProductPriceTier {
-  id              String  @id @default(cuid())
-  productId       String
-  minQuantite     Int
-  maxQuantite     Int?
-  unitPriceCents  Int
-
-  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-
-  @@unique([productId, minQuantite])
-}
-
-model ProductQuantityOption {
-  id        String @id @default(cuid())
-  productId String
-  quantite  Int
-
-  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-
-  @@unique([productId, quantite])
 }
 
 

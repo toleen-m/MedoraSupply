@@ -7,9 +7,9 @@ Boutique en ligne de fournitures médicales destinée aux professionnels de la s
 
 MedoraSupply permet aux établissements de santé de commander leurs fournitures médicales depuis un seul site :
 
-- catalogue organisé par catégories (Protection, Désinfection, Soins et pansements, Équipement) ;
+- catalogue organisé par catégories (Protection, Désinfection, Soins et pansements, Injection, Équipement) ;
 - recherche de produits, descriptions, formats de vente et stock disponible ;
-- prix de gros selon la quantité commandée ;
+- quantité libre (limitée par le stock), prix unitaire × quantité ;
 - panier avec calcul du sous-total, de la TPS (5 %) et de la TVQ (9,975 %) ;
 - paiement unique par commande avec **Stripe Checkout** ;
 - confirmation de commande et reçu par courriel ;
@@ -21,7 +21,7 @@ Documentation détaillée :
 | Document | Contenu |
 |---|---|
 | [`docs/cahier-des-charges.md`](docs/cahier-des-charges.md) | Besoins, user stories (US-xx), règles métier (RM-xx), exigences non fonctionnelles (ENF-xx) |
-| [`docs/diagramme-de-classe.png`](docs/diagramme-de-classe.png) | Diagramme de classes |
+| [`docs/classes.md`](docs/classes.md) | Diagramme de classes (Mermaid) |
 | [`docs/cas-d-utilisation.png`](docs/cas-d-utilisation.png) | Diagramme de cas d'utilisation |
 | `docs/diagramme-de-sequence-10.x.png` | Diagrammes de séquence (achat, remboursement) |
 | [`docs/journal-ia.md`](docs/journal-ia.md) | Journal d'utilisation de l'IA |
@@ -87,8 +87,6 @@ Le modèle de données est dans [`prisma/schema.prisma`](prisma/schema.prisma) e
 |---|---|
 | `User` | Utilisateur lié à Clerk, rôle `CLIENT` ou `ADMIN` |
 | `Product` | Produit du catalogue (catégorie, prix, format de vente, stock, `isActive`) |
-| `ProductPriceTier` | Prix unitaire selon une plage de quantités (prix de gros) |
-| `ProductQuantityOption` | Quantités permises à l'achat (ex. 1, 2, 5, 10, 20) |
 | `Panier` / `PanierItem` | Panier du client (un panier par utilisateur) |
 | `Order` / `OrderItem` | Commande et lignes de commande (copie du nom, du prix et du format au moment de l'achat) |
 | `Payment` | Tentatives de paiement Stripe pour une commande |
