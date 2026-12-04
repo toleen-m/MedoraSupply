@@ -66,6 +66,7 @@ model User {
 }
 
 
+/// CHECK (migration ajout_contraintes_check) : stock >= 0, priceCents > 0
 model Product {
   id          String   @id @default(cuid())
   name        String
@@ -98,6 +99,7 @@ model Panier {
   items PanierItem[]
 }
 
+/// CHECK (migration ajout_contraintes_check) : quantite > 0
 model PanierItem {
   id        String @id @default(cuid())
   panierId  String
@@ -111,6 +113,7 @@ model PanierItem {
   @@index([productId])
 }
 
+/// CHECK (migration ajout_contraintes_check) : totalCents = subtotalCents + tpsCents + tvqCents
 model Order {
   id           String      @id @default(cuid())
   userId       String
@@ -133,6 +136,7 @@ model Order {
   @@index([createdAt])
 }
 
+/// CHECK (migration ajout_contraintes_check) : quantite > 0
 model OrderItem {
   id             String @id @default(cuid())
   orderId        String
