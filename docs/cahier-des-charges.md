@@ -499,6 +499,7 @@ Tailles : **S** (petite, moins d'une journée), **M** (moyenne, deux ou trois jo
 | RM-22 | Un produit supprimé ou désactivé ne peut plus être ajouté à une nouvelle commande. Les anciennes commandes doivent conserver les informations du produit acheté. | Gestion du catalogue et conservation des commandes |
 | RM-23 | Un client doit recevoir une confirmation par courriel après la confirmation de sa commande. | Service de courriel |
 | RM-24 | Les données complètes des cartes bancaires ne doivent jamais être enregistrées dans la base de données MedoraSupply. | Stripe Checkout |
+| RM-25 | Le sous-total d'une commande ne peut pas dépasser 1 000 000 $ (100 000 000 cents). | Validation côté serveur (`lib/taxes.ts`) |
 
 ---
 
@@ -634,7 +635,7 @@ Maquettes pas fait a cause de manque de temps.
 | US-04 | UC-05 | RM-01 | Vérifier qu'un utilisateur peut se connecter à son compte. |
 | US-05 | UC-03 | RM-03, RM-04, RM-05 | Vérifier que la description, le format de vente et le prix unitaire sont affichés correctement. |
 | US-06 | UC-06 | RM-02, RM-03, RM-05 | Ajouter, modifier et retirer des produits du panier. Vérifier qu'une quantité supérieure au stock est refusée. |
-| US-07 | UC-07 | RM-06, RM-08 | Vérifier le sous-total, la TPS, la TVQ et le total avant le paiement. |
+| US-07 | UC-07 | RM-06, RM-08, RM-25 | Vérifier le sous-total, la TPS, la TVQ et le total avant le paiement. |
 | US-08 | UC-08, UC-09 | RM-01, RM-07, RM-10, RM-11, RM-12, RM-21 | Effectuer un paiement de test avec Stripe et vérifier que la commande est marquée comme payée uniquement après confirmation. |
 | US-09 | UC-10 | RM-13, RM-23 | Vérifier qu'un reçu est envoyé après un paiement confirmé et qu'un webhook reçu deux fois ne génère pas deux reçus. |
 | US-10 | UC-09 | RM-12 | Simuler un paiement refusé et vérifier que le client peut réessayer sans que la commande soit marquée comme payée. |

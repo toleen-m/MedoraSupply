@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculerTaxes } from "./taxes";
+import { calculerTaxes, MONTANT_MAX_CENTS } from "./taxes";
 
 describe("calculerTaxes (RM-05, RM-06)", () => {
   it("4000 cents -> total 4599", () => {
@@ -36,5 +36,18 @@ describe("calculerTaxes (RM-05, RM-06)", () => {
 
   it("40.5 -> erreur (pas un entier)", () => {
     expect(() => calculerTaxes(40.5)).toThrow();
+  });
+
+  it("1 M$ (plafond) -> accepté", () => {
+    expect(calculerTaxes(MONTANT_MAX_CENTS)).toEqual({
+      base: 100_000_000,
+      tps: 5_000_000,
+      tvq: 9_975_000,
+      total: 114_975_000,
+    });
+  });
+
+  it("1 M$ + 1 cent -> erreur (plafond dépassé)", () => {
+    expect(() => calculerTaxes(MONTANT_MAX_CENTS + 1)).toThrow();
   });
 });
