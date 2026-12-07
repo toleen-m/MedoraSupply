@@ -159,6 +159,7 @@ async function main(){
                 tvqCents: c1.tvqCents,
                 totalCents: c1.totalCents,
                 reservedUntil: finReservation(creation1),
+                stripeSessionId: "cs_test_seed_001", // même session que son Payment
                 receiptSentAt: creation1,
                 createdAt: creation1,
             },
@@ -197,6 +198,7 @@ async function main(){
                 tvqCents: c2.tvqCents,
                 totalCents: c2.totalCents,
                 reservedUntil: finReservation(creation2),
+                stripeSessionId: "cs_test_seed_002", // même session que son Payment
                 createdAt: creation2,
             },
         });

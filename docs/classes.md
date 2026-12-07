@@ -82,6 +82,7 @@ classDiagram
         +Int tvqCents
         +Int totalCents
         +DateTime reservedUntil?
+        +String stripeSessionId?
         +DateTime receiptSentAt?
     }
     class OrderItem {
@@ -140,7 +141,7 @@ classDiagram
 - **Prix (RM-05)** : `Product.priceCents` est le prix d'une unité de vente. Le client choisit librement la quantité ; montant d'une ligne = `priceCents` × `quantite`. Seule limite : le stock (RM-02).
 - **Snapshot (RM-07)** : `OrderItem` copie `productName`, `unitPriceCents` et `saleFormat` au moment de l'achat. `productId` est optionnel (`0..1`) : la ligne de commande reste valide même si le produit est supprimé.
 - **Panier (1 — 0..1)** : au plus un panier par utilisateur.
-- **Paiements multiples** : `Payment` est séparé de `Order` pour permettre plusieurs tentatives (US-10). `stripeSessionId` est donc dans `Payment` (une session par tentative).
+- **Paiements multiples** : `Payment` est séparé de `Order` pour permettre plusieurs tentatives (US-10). `Order.stripeSessionId` (unique) garde la session Stripe de la commande ; chaque `Payment` garde la session de sa tentative (historique).
 - **Réservation (RM-21)** : `Order.reservedUntil` indique jusqu'à quand le stock d'une commande `PENDING` est réservé (30 minutes).
 - **Idempotence (RM-13)** : `WebhookEvent.stripeEventId` est unique ; un événement déjà enregistré n'est pas retraité. Cette classe n'a pas de relation avec les autres.
 - **Désactivation (RM-22)** : `Product.isActive` permet de retirer un produit du catalogue sans perdre l'historique.
