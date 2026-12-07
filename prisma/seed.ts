@@ -1,7 +1,7 @@
 import "dotenv/config";
 
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient, type Product } from "@/app/generated/prisma/client";
+import { PrismaClient, type Prisma, type Product } from "@/app/generated/prisma/client";
 import { calculerTaxes } from "@/lib/taxes";
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({
@@ -11,6 +11,9 @@ const prisma = new PrismaClient({ adapter: new PrismaPg({
 
 const JOUR = 24 * 60 * 60 *1000;
 const dans = (jours: number) => new Date(Date.now() + jours * JOUR);
+// Durée de réservation du stock d'une commande PENDING (RM-21).
+const RESERVATION_MS = 30 * 60 * 1000;
+const finReservation = (creation: Date) => new Date(creation.getTime() + RESERVATION_MS);
 
 // Catalogue complet : grille tarifaire du cahier des charges (section 3.1), montants en cents (RM-09).
 const PRODUITS = [
@@ -62,6 +65,20 @@ function construireCommande(lignes: { produit: Product; quantite: number }[]) {
     const sousTotal = items.reduce((somme, l) => somme + l.unitPriceCents * l.quantite, 0);
     const { base, tps, tvq, total } = calculerTaxes(sousTotal);
     return { items, subtotalCents: base, tpsCents: tps, tvqCents: tvq, totalCents: total };
+}
+
+// Réserve le stock des lignes d'une commande (RM-21), avec la même condition que la vraie
+// transaction : le stock n'est retiré que s'il est suffisant.
+async function reserverStock(tx: Prisma.TransactionClient, items: { productId: string; quantite: number }[]) {
+    for (const { productId, quantite } of items) {
+        const resultat = await tx.product.updateMany({
+            where: { id: productId, stock: { gte: quantite } },
+            data: { stock: { decrement: quantite } },
+        });
+        if (resultat.count === 0) {
+            throw new Error(`Seed : stock insuffisant pour le produit ${productId}`);
+        }
+    }
 }
 
 async function main(){
@@ -123,13 +140,16 @@ async function main(){
     });
 
     // ---------- Order 1 : PAID (paiement réussi, reçu envoyé) ----------
+    // Le stock réservé à la création reste retiré : la commande est payée.
     const c1 = construireCommande([
         { produit: produit("Gants médicaux"), quantite: 2 },
         { produit: produit("Masques médicaux"), quantite: 3 },
     ]);
     
-    // Commande, lignes et paiement : tout ou rien.
+    // Stock, commande, lignes et paiement : tout ou rien.
+    const creation1 = dans(-5);
     const commandePayee = await prisma.$transaction(async (tx) => {
+        await reserverStock(tx, c1.items);
         const order = await tx.order.create({
             data: {
                 userId: unaizaUser.id,
@@ -138,8 +158,9 @@ async function main(){
                 tpsCents: c1.tpsCents,
                 tvqCents: c1.tvqCents,
                 totalCents: c1.totalCents,
-                receiptSentAt: dans(-5),
-                createdAt: dans(-5),
+                reservedUntil: finReservation(creation1),
+                receiptSentAt: creation1,
+                createdAt: creation1,
             },
         });
         await tx.orderItem.createMany({
@@ -158,11 +179,15 @@ async function main(){
     });
 
     // ---------- Order 2 : PENDING (paiement refusé, client peut réessayer — US-10) ----------
+    // Réservation en cours : créée maintenant, stock réservé pendant 30 minutes.
+    // (Pas de thermomètre ici : son stock de 5 sert au script de concurrence.)
     const c2 = construireCommande([
-        { produit: produit("Thermomètre numérique"), quantite: 1 },
+        { produit: produit("Lingettes désinfectantes"), quantite: 1 },
         { produit: produit("Ruban médical"), quantite: 5 },
     ]);
+    const creation2 = new Date();
     await prisma.$transaction(async (tx) => {
+        await reserverStock(tx, c2.items);
         const order = await tx.order.create({
             data: {
                 userId: leaUser.id,
@@ -171,7 +196,8 @@ async function main(){
                 tpsCents: c2.tpsCents,
                 tvqCents: c2.tvqCents,
                 totalCents: c2.totalCents,
-                createdAt: dans(-1),
+                reservedUntil: finReservation(creation2),
+                createdAt: creation2,
             },
         });
         await tx.orderItem.createMany({
@@ -189,6 +215,7 @@ async function main(){
     });
 
     // ---------- Order 3 : CANCELED (commande annulée, contient le produit désactivé — RM-22) ----------
+    // Le stock réservé a été rendu à l'annulation : on ne le retire donc pas ici.
     const c3 = construireCommande([
         { produit: produit("Visières de protection"), quantite: 2 },
         { produit: produit("Bandages adhésifs"), quantite: 1 },
@@ -202,6 +229,7 @@ async function main(){
                 tpsCents: c3.tpsCents,
                 tvqCents: c3.tvqCents,
                 totalCents: c3.totalCents,
+                reservedUntil: finReservation(dans(-10)),
                 createdAt: dans(-10),
             },
         });

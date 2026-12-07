@@ -2,7 +2,7 @@
 name: revue-paiement
 description: Relit les changements non commites lies au panier, au paiement, aux taxes ou aux webhooks Stripe et signale les violations des regles metiers de MedoraSupply. A utiliser avant un commit qui touche a Stripe, les prix ou les commandes.
 disable-model-invocation: true
-allowed-tools: Read, Grep, autre au besoin. 
+allowed-tools: Read, Grep, Bash(git diff:*)
 ---
 
 ## Changements a relire
@@ -24,14 +24,16 @@ Pour chaque point, reponds **OK**, **A CORRIGER** (avec le fichier et la ligne c
    - Verification : 1299 -> TPS 65, TVQ 130, total 1494 ; 5990 -> TPS 300, TVQ 598, total 6888.
 
 3. **Panier et stock (RM-02, RM-03, RM-22)**
-   - La quantite est un entier >= 1.
+   - La quantite est un entier entre 1 et 99 (RM-26).
    - L'ajout ou la modification est refuse si la quantite depasse le stock disponible.
    - Un produit inactif (`isActive = false`) ne peut pas etre ajoute au panier ni a une commande.
 
 4. **Creation de commande (RM-07, RM-10, RM-21, ENF-13)**
    - La commande est creee avec le statut `PENDING`.
    - `OrderItem` copie `productName`, `unitPriceCents` et `saleFormat` au moment de l'achat (snapshot).
-   - Le stock est decremente seulement apres la confirmation du paiement, dans une transaction Prisma (pas de vente en double si deux clients commandent en meme temps).
+   - Le stock est reserve (decremente) a la creation de la commande `PENDING`, dans la meme transaction Prisma, avec un `updateMany` dont le `where` contient `stock: { gte: quantite }` puis une verification de `count` (pas de survente si deux clients commandent en meme temps) - RM-21.
+   - `reservedUntil` = creation + 30 minutes.
+   - Si la commande passe a `CANCELED` (session expiree ou echec de creation de la session), le stock est rendu une seule fois (`updateMany` avec `status: "PENDING"` dans le `where`).
    - Le stock et les prix sont reverifies juste avant la redirection vers Stripe (UC-08, 5a).
 
 5. **Webhooks Stripe (RM-11, RM-12, RM-13, RM-23, ENF-08, ENF-09)**
@@ -40,7 +42,9 @@ Pour chaque point, reponds **OK**, **A CORRIGER** (avec le fichier et la ligne c
    - La commande passe a `PAID` uniquement depuis le webhook, jamais depuis la `success_url` ou le client.
    - Idempotence : `WebhookEvent.stripeEventId` est unique et un evenement deja enregistre n'est pas retraite.
    - Le montant recu de Stripe est compare au `totalCents` de la commande avant la confirmation (UC-09, 7a).
-   - Un paiement echoue ou expire laisse la commande non payee et le `Payment` passe a `FAILED`.
+   - Un paiement echoue laisse la commande non payee et le `Payment` passe a `FAILED`.
+   - Une session expiree (`checkout.session.expired`) fait passer la commande a `CANCELED` et rend le stock.
+   - Une commande `PAID` ne revient jamais a `PENDING` ni a `CANCELED`.
    - Un seul recu est envoye (`receiptSentAt` est verifie avant l'envoi).
 
 6. **Remboursements (RM-17, RM-18, RM-19, RM-20)**
