@@ -536,7 +536,7 @@ Le diagramme de classes complet est dans `docs/classes.md`.
 | Product | id, name, description, category (ProductCategory), priceCents, saleFormat, stock, imageUrl?, isActive |
 | Panier | id, userId |
 | PanierItem | id, panierId, productId, quantite |
-| Order | id, userId, status (OrderStatus), subtotalCents, tpsCents, tvqCents, totalCents, reservedUntil?, receiptSentAt? |
+| Order | id, userId, status (OrderStatus), subtotalCents, tpsCents, tvqCents, totalCents, reservedUntil?, stripeSessionId?, receiptSentAt? |
 | OrderItem | id, orderId, productId?, quantite, unitPriceCents, productName, saleFormat |
 | Payment | id, orderId, status (PaymentStatus), amountCents, stripeSessionId?, stripePaymentIntentId? |
 | Refund | id, orderId, amountCents, status (RefundStatus), raison, stripeRefundId? |
@@ -575,7 +575,7 @@ Le diagramme de classes complet est dans `docs/classes.md`.
 - **Gestion du panier** : les classes `Panier` et `PanierItem` sont séparées de `Order` et `OrderItem`. Le panier permet au client de préparer et de modifier ses achats avant de confirmer sa commande.
 - **Snapshot des produits** : `OrderItem` conserve le nom du produit et son prix unitaire au moment de l'achat. Ainsi, une modification ultérieure du catalogue ne change pas les anciennes commandes.
 - **Relation Order–OrderItem** : une commande contient une ou plusieurs lignes de produits. Chaque ligne conserve la quantité, le nom du produit et le prix payé.
-- **Séparation du paiement** : la classe `Payment` est séparée de `Order` afin de permettre plusieurs tentatives de paiement pour une même commande, notamment lorsqu'une transaction échoue. L'identifiant de la session Stripe (`stripeSessionId`) est donc enregistré dans `Payment` (une ligne par tentative) plutôt que dans `Order` : la commande est retrouvée à partir de son paiement.
+- **Séparation du paiement** : la classe `Payment` est séparée de `Order` afin de permettre plusieurs tentatives de paiement pour une même commande, notamment lorsqu'une transaction échoue. La commande garde l'identifiant de sa session Stripe (`Order.stripeSessionId`, unique) : la page de succès et le webhook retrouvent la commande par cet identifiant. Chaque tentative reste enregistrée dans `Payment`, avec sa propre session (historique).
 - **Gestion des remboursements** : la classe `Refund` permet d'enregistrer les demandes de remboursement, leur montant, leur raison et leur statut. Un remboursement doit être approuvé par un administrateur avant son traitement par Stripe.
 - **Identifiants Stripe** : les identifiants de session de paiement, de PaymentIntent et de remboursement sont conservés afin de faire le lien entre la base de données MedoraSupply et Stripe.
 - **Gestion des webhooks** : la classe `WebhookEvent` conserve les identifiants et les types des événements reçus de Stripe. Elle permet d'éviter le traitement plusieurs fois d'un même événement.
