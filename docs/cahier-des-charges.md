@@ -143,7 +143,7 @@ Les prix sont affichés **avant taxes**. La TPS (5 %) et la TVQ (9,975 %) sont c
 |---|---|---|---|
 | Achat réussi | Le client paie une commande avec succès. | Un message de confirmation avec le numéro de commande et le reçu. | Stripe confirme le paiement. Le système met la commande au statut « Payée » et envoie un courriel de confirmation. |
 | Paiement refusé | La carte bancaire est refusée par Stripe. | Un message indiquant que le paiement a échoué et qu'il peut réessayer. | Le système conserve la commande comme non payée et affiche une option pour recommencer le paiement. | 
-| Paiement abandonné | Le client quitte la page de paiement Stripe sans terminer la transaction. | Un message indiquant que le paiement n'a pas été terminé. | Le système conserve la commande au statut « En attente » ou l'annule après un délai défini. | 
+| Paiement abandonné | Le client quitte la page de paiement Stripe sans terminer la transaction. | Un message indiquant que le paiement n'a pas été terminé. | Le système conserve la commande au statut « En attente » pendant 30 minutes (durée de la réservation du stock). Après ce délai, la session Stripe expire : la commande passe à « Annulée » et le stock réservé est rendu. | 
 | Paiement en double | Stripe envoie plusieurs fois la même confirmation de paiement. | Le client voit une seule confirmation de commande. | Le système reconnaît l'événement déjà traité et évite de confirmer ou facturer deux fois la commande. | 
 | Demande de remboursement | Le client demande le remboursement d'une commande déjà payée. | Un message indiquant que sa demande a été envoyée. | Le système enregistre la demande et la transmet à l'administrateur. | 
 | Remboursement approuvé | L'administrateur accepte la demande. | Une confirmation indiquant que le remboursement a été effectué ou est en traitement. | Le système demande le remboursement à Stripe et met à jour le statut après confirmation. | 
@@ -234,7 +234,7 @@ Le diagramme de cas d'utilisation est dans `docs/cas-d-utilisation.png`.
 3. Le système calcule le sous-total, la TPS, la TVQ et le total.
 4. Le client confirme sa commande.
 5. Le système vérifie la disponibilité des produits et recalcule les montants côté serveur.
-6. Le système crée une commande avec le statut `PENDING`.
+6. Le système crée une commande avec le statut `PENDING` et réserve le stock des produits pendant 30 minutes.
 7. Le client est redirigé vers Stripe Checkout pour effectuer le paiement.
 8. Stripe traite le paiement.
 9. Le serveur reçoit un webhook Stripe et vérifie sa signature.
@@ -245,7 +245,7 @@ Le diagramme de cas d'utilisation est dans `docs/cas-d-utilisation.png`.
 - **2a.** Un produit n'est plus disponible : le système informe le client et lui demande de modifier son panier.
 - **5a.** Le prix ou le stock a changé : le système actualise le récapitulatif avant le paiement.
 - **8a.** La carte est refusée : le client reçoit un message d'erreur et peut réessayer.
-- **8b.** Le client quitte la page Stripe : la commande reste en attente de paiement.
+- **8b.** Le client quitte la page Stripe : la commande reste en attente de paiement jusqu'à la fin de la réservation (30 minutes). Ensuite, elle passe à `CANCELED` et le stock est rendu.
 - **9a.** La signature du webhook est invalide : le serveur rejette l'événement et ne confirme pas la commande.
 
 ### 5.4 Description textuelle — UC-09 Payer en ligne
@@ -495,11 +495,12 @@ Tailles : **S** (petite, moins d'une journée), **M** (moyenne, deux ou trois jo
 | RM-18 | Toute demande de remboursement doit être vérifiée et approuvée par un administrateur avant son traitement. | Gestion des demandes de remboursement |
 | RM-19 | Un remboursement approuvé doit être effectué sur le moyen de paiement initial à l'aide de Stripe. | Stripe Refund API |
 | RM-20 | Le statut de la commande doit être mis à jour après la confirmation du remboursement. | Gestion des statuts Order et Refund |
-| RM-21 | Le stock doit être mis à jour après la confirmation du paiement afin d'éviter de vendre des quantités indisponibles. | Mise à jour du stock côté serveur |
+| RM-21 | Le stock est réservé (retiré du stock disponible) à la création de la commande `PENDING`, pour une durée de 30 minutes (`Order.reservedUntil`). Si la commande est annulée ou si la session de paiement expire, le stock réservé est rendu une seule fois. Une commande `PAID` garde son stock. | Transaction Prisma (`updateMany` avec condition sur le stock) |
 | RM-22 | Un produit supprimé ou désactivé ne peut plus être ajouté à une nouvelle commande. Les anciennes commandes doivent conserver les informations du produit acheté. | Gestion du catalogue et conservation des commandes |
 | RM-23 | Un client doit recevoir une confirmation par courriel après la confirmation de sa commande. | Service de courriel |
 | RM-24 | Les données complètes des cartes bancaires ne doivent jamais être enregistrées dans la base de données MedoraSupply. | Stripe Checkout |
 | RM-25 | Le sous-total d'une commande ne peut pas dépasser 1 000 000 $ (100 000 000 cents). | Validation côté serveur (`lib/taxes.ts`) |
+| RM-26 | La quantité d'une ligne de panier est un nombre entier entre 1 et 99, et ne dépasse jamais le stock disponible. | Validation serveur (Zod) et vérification du stock |
 
 ---
 
@@ -535,7 +536,7 @@ Le diagramme de classes complet est dans `docs/classes.md`.
 | Product | id, name, description, category (ProductCategory), priceCents, saleFormat, stock, imageUrl?, isActive |
 | Panier | id, userId |
 | PanierItem | id, panierId, productId, quantite |
-| Order | id, userId, status (OrderStatus), subtotalCents, tpsCents, tvqCents, totalCents, receiptSentAt? |
+| Order | id, userId, status (OrderStatus), subtotalCents, tpsCents, tvqCents, totalCents, reservedUntil?, receiptSentAt? |
 | OrderItem | id, orderId, productId?, quantite, unitPriceCents, productName, saleFormat |
 | Payment | id, orderId, status (PaymentStatus), amountCents, stripeSessionId?, stripePaymentIntentId? |
 | Refund | id, orderId, amountCents, status (RefundStatus), raison, stripeRefundId? |
@@ -574,11 +575,12 @@ Le diagramme de classes complet est dans `docs/classes.md`.
 - **Gestion du panier** : les classes `Panier` et `PanierItem` sont séparées de `Order` et `OrderItem`. Le panier permet au client de préparer et de modifier ses achats avant de confirmer sa commande.
 - **Snapshot des produits** : `OrderItem` conserve le nom du produit et son prix unitaire au moment de l'achat. Ainsi, une modification ultérieure du catalogue ne change pas les anciennes commandes.
 - **Relation Order–OrderItem** : une commande contient une ou plusieurs lignes de produits. Chaque ligne conserve la quantité, le nom du produit et le prix payé.
-- **Séparation du paiement** : la classe `Payment` est séparée de `Order` afin de permettre plusieurs tentatives de paiement pour une même commande, notamment lorsqu'une transaction échoue.
+- **Séparation du paiement** : la classe `Payment` est séparée de `Order` afin de permettre plusieurs tentatives de paiement pour une même commande, notamment lorsqu'une transaction échoue. L'identifiant de la session Stripe (`stripeSessionId`) est donc enregistré dans `Payment` (une ligne par tentative) plutôt que dans `Order` : la commande est retrouvée à partir de son paiement.
 - **Gestion des remboursements** : la classe `Refund` permet d'enregistrer les demandes de remboursement, leur montant, leur raison et leur statut. Un remboursement doit être approuvé par un administrateur avant son traitement par Stripe.
 - **Identifiants Stripe** : les identifiants de session de paiement, de PaymentIntent et de remboursement sont conservés afin de faire le lien entre la base de données MedoraSupply et Stripe.
 - **Gestion des webhooks** : la classe `WebhookEvent` conserve les identifiants et les types des événements reçus de Stripe. Elle permet d'éviter le traitement plusieurs fois d'un même événement.
 - **Disponibilité des produits** : le champ `stock` de la classe `Product` permet de vérifier les quantités disponibles avant de confirmer une commande.
+- **Réservation du stock** : le champ `reservedUntil` de la classe `Order` indique jusqu'à quand le stock d'une commande `PENDING` est réservé (30 minutes après sa création). Il est vide pour les commandes créées avant cette règle.
 - **Suppression des produits** : le champ `isActive` permet de désactiver un produit sans supprimer son historique dans les anciennes commandes.
 
 ---
@@ -634,7 +636,7 @@ Maquettes pas fait a cause de manque de temps.
 | US-03 | UC-04 | RM-01 | Vérifier qu'un visiteur peut créer un compte avec Clerk. |
 | US-04 | UC-05 | RM-01 | Vérifier qu'un utilisateur peut se connecter à son compte. |
 | US-05 | UC-03 | RM-03, RM-04, RM-05 | Vérifier que la description, le format de vente et le prix unitaire sont affichés correctement. |
-| US-06 | UC-06 | RM-02, RM-03, RM-05 | Ajouter, modifier et retirer des produits du panier. Vérifier qu'une quantité supérieure au stock est refusée. |
+| US-06 | UC-06 | RM-02, RM-03, RM-05, RM-26 | Ajouter, modifier et retirer des produits du panier. Vérifier qu'une quantité supérieure au stock est refusée. |
 | US-07 | UC-07 | RM-06, RM-08, RM-25 | Vérifier le sous-total, la TPS, la TVQ et le total avant le paiement. |
 | US-08 | UC-08, UC-09 | RM-01, RM-07, RM-10, RM-11, RM-12, RM-21 | Effectuer un paiement de test avec Stripe et vérifier que la commande est marquée comme payée uniquement après confirmation. |
 | US-09 | UC-10 | RM-13, RM-23 | Vérifier qu'un reçu est envoyé après un paiement confirmé et qu'un webhook reçu deux fois ne génère pas deux reçus. |
