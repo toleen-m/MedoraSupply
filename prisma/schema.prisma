@@ -122,6 +122,7 @@ model Order {
   tpsCents      Int
   tvqCents      Int
   totalCents    Int
+  reservedUntil  DateTime? // fin de la réservation du stock d'une commande PENDING (création + 30 min) — RM-21
   receiptSentAt  DateTime?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
