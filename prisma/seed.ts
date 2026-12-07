@@ -100,7 +100,7 @@ async function main(){
         data: {
             clerkId: "admin_local_toleen",
             name: "toleenAdmin",
-            email: "toleenAdmin@example.ca",
+            email: "toleen.admin+clerk_test@example.ca",
             role: "ADMIN"
         }
     })
@@ -109,12 +109,12 @@ async function main(){
         data: {
             clerkId: "user_local_unaiza",
             name: "unaiza",
-            email: "unaiza@example.ca",
+            email: "unaiza+clerk_test@example.ca",
             role: "CLIENT"
         }
     })
     const leaUser = await prisma.user.create({
-        data: {clerkId:"user_local_lea", name: "lea", email: "lea.tremblay@example.ca"}
+        data: {clerkId:"user_local_lea", name: "lea", email: "lea.tremblay+clerk_test@example.ca"}
     })
 
     // ---------- Products ----------
