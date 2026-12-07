@@ -123,6 +123,7 @@ model Order {
   tvqCents      Int
   totalCents    Int
   reservedUntil  DateTime? // fin de la réservation du stock d'une commande PENDING (création + 30 min) — RM-21
+  stripeSessionId String?  @unique // session Stripe Checkout de la commande (B1) ; l'historique des tentatives est dans Payment
   receiptSentAt  DateTime?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
