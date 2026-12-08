@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formaterMontant, LIBELLES_CATEGORIE } from "./format";
+import { formaterDate, formaterHeure, formaterMontant, LIBELLES_CATEGORIE, LIBELLES_STATUT_COMMANDE } from "./format";
 
 // Intl (fr-CA) met une espace insécable ( ) avant « $ » et entre les milliers.
 const NBSP = " ";
@@ -26,5 +26,24 @@ describe("LIBELLES_CATEGORIE", () => {
   it("donne un libellé français à chaque catégorie", () => {
     expect(LIBELLES_CATEGORIE.SOINS_ET_PANSEMENTS).toBe("Soins et pansements");
     expect(Object.keys(LIBELLES_CATEGORIE)).toHaveLength(5);
+  });
+});
+
+describe("formaterHeure et formaterDate (heure du Québec)", () => {
+  // \s couvre aussi les espaces insécables qu'Intl peut utiliser.
+  const espaces = (texte: string) => texte.replace(/\s/g, " ");
+  const date = new Date("2026-12-08T15:30:00Z"); // 15 h 30 UTC = 10 h 30 à Montréal (heure normale de l'Est)
+
+  it("affiche l'heure de Montréal, pas celle du serveur", () => {
+    expect(espaces(formaterHeure(date))).toBe("10 h 30");
+  });
+
+  it("affiche la date en français", () => {
+    expect(espaces(formaterDate(date))).toBe("8 décembre 2026 à 10 h 30");
+  });
+
+  it("libellé de chaque statut de commande", () => {
+    expect(LIBELLES_STATUT_COMMANDE.PENDING).toBe("En attente de paiement");
+    expect(LIBELLES_STATUT_COMMANDE.PAID).toBe("Payée");
   });
 });
