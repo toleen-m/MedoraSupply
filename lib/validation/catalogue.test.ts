@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rechercheCatalogueSchema } from "./catalogue";
+import { produitIdSchema, rechercheCatalogueSchema } from "./catalogue";
 
 const lire = (params: unknown) => rechercheCatalogueSchema.parse(params);
 
@@ -35,5 +35,18 @@ describe("rechercheCatalogueSchema", () => {
 
   it("paramètre répété (?q=a&q=b, donc un tableau) -> ignoré", () => {
     expect(lire({ q: ["a", "b"] }).q).toBeUndefined();
+  });
+});
+
+describe("produitIdSchema", () => {
+  it("identifiant normal -> accepté", () => {
+    expect(produitIdSchema.safeParse("cmxdmn4je000e4gvsx7z2t9kc").success).toBe(true);
+  });
+
+  it("vide, trop long ou pas un texte -> refusé", () => {
+    expect(produitIdSchema.safeParse("").success).toBe(false);
+    expect(produitIdSchema.safeParse("   ").success).toBe(false);
+    expect(produitIdSchema.safeParse("x".repeat(101)).success).toBe(false);
+    expect(produitIdSchema.safeParse(["a", "b"]).success).toBe(false);
   });
 });

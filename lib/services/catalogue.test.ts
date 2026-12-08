@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-// Ces tests ne touchent pas la base : on remplace le client Prisma par un objet vide.
-vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+// Ces tests ne touchent pas la base : le client Prisma est remplacé par une imitation.
+const db = vi.hoisted(() => ({ product: { findFirst: vi.fn() } }));
+vi.mock("@/lib/prisma", () => ({ prisma: db }));
 
-import { calculerPagination, construireFiltre, PRODUITS_PAR_PAGE } from "./catalogue";
+import { calculerPagination, construireFiltre, obtenirProduit, PRODUITS_PAR_PAGE } from "./catalogue";
 
 describe("construireFiltre", () => {
   it("sans recherche -> seulement les produits actifs (RM-22)", () => {
@@ -31,5 +32,15 @@ describe("calculerPagination", () => {
 
   it("page trop grande -> ramenée à la dernière page", () => {
     expect(calculerPagination(14, 50)).toEqual({ page: 2, nbPages: 2, skip: 12 });
+  });
+});
+
+describe("obtenirProduit", () => {
+  it("cherche seulement parmi les produits actifs (RM-22)", async () => {
+    db.product.findFirst.mockResolvedValue(null);
+    expect(await obtenirProduit("p1")).toBeNull();
+    expect(db.product.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: "p1", isActive: true } }),
+    );
   });
 });

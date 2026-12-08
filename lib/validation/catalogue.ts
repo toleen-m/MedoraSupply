@@ -23,3 +23,7 @@ export const rechercheCatalogueSchema = z.object({
 });
 
 export type RechercheCatalogue = z.infer<typeof rechercheCatalogueSchema>;
+
+// Identifiant d'un produit dans l'adresse : /produits/{id} (A3, US-05).
+// Invalide -> la page répond 404, jamais une erreur 500.
+export const produitIdSchema = z.string().trim().min(1).max(100);
