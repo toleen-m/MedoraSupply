@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "test:concurrence": "tsx scripts/test-concurrence.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.12.2",

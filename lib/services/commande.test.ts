@@ -1,0 +1,147 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Imitation : Prisma est remplacé ; $transaction exécute simplement la fonction avec la même imitation.
+const db = vi.hoisted(() => ({
+  $transaction: vi.fn(),
+  panierItem: { findMany: vi.fn(), deleteMany: vi.fn() },
+  product: { updateMany: vi.fn(), update: vi.fn() },
+  order: { create: vi.fn(), updateMany: vi.fn() },
+  orderItem: { findMany: vi.fn() },
+}));
+
+vi.mock("@/lib/prisma", () => ({ prisma: db }));
+
+import { annulerCommande, creerCommande, DUREE_RESERVATION_MS, preparerCommande } from "./commande";
+
+const gants = { id: "p_gants", name: "Gants médicaux", saleFormat: "Boîte de 100 gants", priceCents: 1299, isActive: true };
+const masques = { id: "p_masques", name: "Masques médicaux", saleFormat: "Boîte de 50 masques", priceCents: 999, isActive: true };
+
+function panier(...lignes: { quantite: number; product: typeof gants }[]) {
+  db.panierItem.findMany.mockResolvedValue(lignes.map((ligne, i) => ({ id: `item_${i}`, ...ligne })));
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  db.$transaction.mockImplementation(async (fn: (tx: typeof db) => unknown) => fn(db));
+  db.product.updateMany.mockResolvedValue({ count: 1 });
+  db.order.create.mockResolvedValue({ id: "commande_1" });
+});
+
+describe("preparerCommande", () => {
+  it("copie le nom, le format et le prix de chaque produit (RM-07)", () => {
+    const { items } = preparerCommande([{ quantite: 3, product: gants }]);
+    expect(items).toEqual([
+      { productId: "p_gants", productName: "Gants médicaux", saleFormat: "Boîte de 100 gants", unitPriceCents: 1299, quantite: 3 },
+    ]);
+  });
+
+  it("un produit à 12,99 $ -> TPS 0,65 $, TVQ 1,30 $, total 14,94 $ (US-07 critère 2)", () => {
+    const commande = preparerCommande([{ quantite: 1, product: gants }]);
+    expect(commande).toMatchObject({ subtotalCents: 1299, tpsCents: 65, tvqCents: 130, totalCents: 1494 });
+  });
+
+  it("additionne les lignes : 2 × 12,99 $ + 1 × 9,99 $ = 35,97 $ (RM-05)", () => {
+    const commande = preparerCommande([
+      { quantite: 2, product: gants },
+      { quantite: 1, product: masques },
+    ]);
+    expect(commande.subtotalCents).toBe(3597);
+  });
+
+  it("sous-total au-delà de 1 000 000 $ -> refusé (RM-25)", () => {
+    const cher = { ...gants, priceCents: 2_000_000 };
+    expect(() => preparerCommande([{ quantite: 99, product: cher }])).toThrow("1 000 000 $");
+  });
+});
+
+describe("creerCommande", () => {
+  const maintenant = new Date("2026-12-08T15:00:00Z");
+
+  it("panier vide -> refusé, rien n'est créé", async () => {
+    panier();
+    expect(await creerCommande("u1", maintenant)).toEqual({ ok: false, message: "Votre panier est vide." });
+    expect(db.order.create).not.toHaveBeenCalled();
+  });
+
+  it("produit désactivé -> refusé avant toute réservation (RM-22)", async () => {
+    panier({ quantite: 1, product: { ...gants, isActive: false } });
+    const resultat = await creerCommande("u1", maintenant);
+    expect(resultat.ok).toBe(false);
+    expect(db.product.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("réserve le stock avec la condition stock >= quantité (RM-21, ENF-13)", async () => {
+    panier({ quantite: 3, product: gants });
+    db.panierItem.deleteMany.mockResolvedValue({ count: 1 });
+    await creerCommande("u1", maintenant);
+    expect(db.product.updateMany).toHaveBeenCalledWith({
+      where: { id: "p_gants", isActive: true, stock: { gte: 3 } },
+      data: { stock: { decrement: 3 } },
+    });
+  });
+
+  it("stock pris entre-temps (count 0) -> refusé et rien n'est créé (RM-02)", async () => {
+    panier({ quantite: 3, product: gants });
+    db.product.updateMany.mockResolvedValue({ count: 0 });
+    const resultat = await creerCommande("u1", maintenant);
+    expect(resultat).toEqual({ ok: false, message: "Stock insuffisant pour « Gants médicaux ». Veuillez modifier votre panier." });
+    expect(db.order.create).not.toHaveBeenCalled();
+  });
+
+  it("crée la commande PENDING réservée 30 minutes, avec ses lignes copiées (RM-10, RM-21)", async () => {
+    panier({ quantite: 1, product: gants });
+    db.panierItem.deleteMany.mockResolvedValue({ count: 1 });
+
+    expect(await creerCommande("u1", maintenant)).toEqual({ ok: true, orderId: "commande_1" });
+
+    const { data } = db.order.create.mock.calls[0][0];
+    expect(data).toMatchObject({ userId: "u1", status: "PENDING", subtotalCents: 1299, totalCents: 1494 });
+    expect(data.reservedUntil).toEqual(new Date(maintenant.getTime() + DUREE_RESERVATION_MS));
+    expect(data.reservedUntil.toISOString()).toBe("2026-12-08T15:30:00.000Z");
+    expect(data.items.create).toHaveLength(1);
+  });
+
+  it("vide le panier : seulement les lignes commandées", async () => {
+    panier({ quantite: 1, product: gants }, { quantite: 2, product: masques });
+    db.panierItem.deleteMany.mockResolvedValue({ count: 2 });
+    await creerCommande("u1", maintenant);
+    expect(db.panierItem.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ["item_0", "item_1"] } } });
+  });
+
+  it("double clic : les lignes ont déjà été supprimées par l'autre commande -> refusé (ENF-09)", async () => {
+    panier({ quantite: 1, product: gants });
+    db.panierItem.deleteMany.mockResolvedValue({ count: 0 });
+    const resultat = await creerCommande("u1", maintenant);
+    expect(resultat.ok).toBe(false);
+  });
+
+  it("le panier est lu pour cet utilisateur seulement (RM-14)", async () => {
+    panier();
+    await creerCommande("u1", maintenant);
+    expect(db.panierItem.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { panier: { userId: "u1" } } }));
+  });
+});
+
+describe("annulerCommande", () => {
+  it("commande PENDING -> CANCELED et le stock est rendu (RM-21)", async () => {
+    db.order.updateMany.mockResolvedValue({ count: 1 });
+    db.orderItem.findMany.mockResolvedValue([
+      { productId: "p_gants", quantite: 3 },
+      { productId: null, quantite: 1 }, // produit supprimé du catalogue
+    ]);
+
+    expect(await annulerCommande("c1")).toBe(true);
+    expect(db.order.updateMany).toHaveBeenCalledWith({
+      where: { id: "c1", status: "PENDING" },
+      data: { status: "CANCELED" },
+    });
+    expect(db.product.update).toHaveBeenCalledTimes(1);
+    expect(db.product.update).toHaveBeenCalledWith({ where: { id: "p_gants" }, data: { stock: { increment: 3 } } });
+  });
+
+  it("déjà annulée ou payée (count 0) -> le stock n'est pas rendu une 2e fois", async () => {
+    db.order.updateMany.mockResolvedValue({ count: 0 });
+    expect(await annulerCommande("c1")).toBe(false);
+    expect(db.product.update).not.toHaveBeenCalled();
+  });
+});

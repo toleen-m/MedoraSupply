@@ -7,6 +7,7 @@ import { Suspense } from "react";
 import { exigerUtilisateur } from "@/lib/acces";
 import { lirePanier } from "@/lib/services/panier";
 import { formaterMontant } from "@/lib/services/format";
+import { BoutonPasserCommande } from "./_composants/BoutonPasserCommande";
 import { ControlesLignePanier } from "./_composants/ControlesLignePanier";
 
 export default function PagePanier() {
@@ -97,6 +98,7 @@ async function ContenuPanier() {
         {!peutCommander && totaux && (
           <p className="mt-4 text-sm text-amber-900">Veuillez corriger les produits signalés avant de commander.</p>
         )}
+        {peutCommander && <BoutonPasserCommande />}
       </section>
     </div>
   );

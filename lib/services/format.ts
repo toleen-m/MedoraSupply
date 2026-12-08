@@ -1,4 +1,4 @@
-import type { ProductCategory } from "@/app/generated/prisma/enums";
+import type { OrderStatus, ProductCategory } from "@/app/generated/prisma/enums";
 
 const formatCAD = new Intl.NumberFormat("fr-CA", { 
     style: "currency", 
@@ -17,3 +17,24 @@ export const LIBELLES_CATEGORIE: Record<ProductCategory, string> = {
   INJECTION: "Injection",
   EQUIPEMENT: "Équipement",
 };
+
+export const LIBELLES_STATUT_COMMANDE: Record<OrderStatus, string> = {
+  PENDING: "En attente de paiement",
+  PAID: "Payée",
+  CANCELED: "Annulée",
+  REFUNDED: "Remboursée",
+};
+
+// Heure du Québec, peu importe le fuseau du serveur (Vercel est en UTC).
+const formatHeure = new Intl.DateTimeFormat("fr-CA", { timeZone: "America/Toronto", hour: "2-digit", minute: "2-digit" });
+const formatDate = new Intl.DateTimeFormat("fr-CA", { timeZone: "America/Toronto", dateStyle: "long", timeStyle: "short" });
+
+/** Ex. « 15 h 30 ». */
+export function formaterHeure(date: Date): string {
+  return formatHeure.format(date);
+}
+
+/** Ex. « 8 décembre 2026 à 10 h 00 ». */
+export function formaterDate(date: Date): string {
+  return formatDate.format(date);
+}
