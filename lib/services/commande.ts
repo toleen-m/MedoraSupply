@@ -1,0 +1,180 @@
+// Service des commandes (US-07, US-08, UC-08 étapes 5 et 6) : seule couche qui crée et annule les commandes.
+// Règles : RM-02 (stock), RM-05 / RM-06 (montants), RM-07 (copie des produits), RM-08 (tout est relu dans la base),
+// RM-10 (PENDING), RM-14 (commande filtrée par userId), RM-21 (réservation 30 min, stock rendu une seule fois),
+// RM-22 (produit désactivé), RM-25 (plafond), ENF-09 (pas de double commande), ENF-13 (commandes simultanées).
+// Les refus prévus sont retournés en message français ({ ok: false }) au lieu d'être lancés (pas d'erreur 500).
+
+import { prisma } from "@/lib/prisma";
+import { calculerTaxes, MONTANT_MAX_CENTS } from "@/lib/taxes";
+
+/** Durée de la réservation du stock d'une commande PENDING (RM-21). */
+export const DUREE_RESERVATION_MS = 30 * 60 * 1000;
+
+const PANIER_MODIFIE = "Votre panier a été modifié entre-temps. Veuillez vérifier votre panier et réessayer.";
+
+/** Refus prévu : lancé dans la transaction pour tout annuler, puis transformé en message. */
+class ErreurCommande extends Error {}
+
+export type LigneACommander = {
+  quantite: number;
+  product: { id: string; name: string; saleFormat: string; priceCents: number };
+};
+
+export type ResultatCommande = { ok: true; orderId: string } | { ok: false; message: string };
+
+/**
+ * Lignes de commande et montants, à partir des lignes du panier lues dans la base.
+ * Le nom, le prix et le format sont copiés (RM-07) : la commande ne change plus si le catalogue change.
+ * Calcul pur (sans base) : testé directement.
+ */
+export function preparerCommande(lignes: LigneACommander[]) {
+  const items = lignes.map(({ quantite, product }) => ({
+    productId: product.id,
+    productName: product.name,
+    saleFormat: product.saleFormat,
+    unitPriceCents: product.priceCents,
+    quantite,
+  }));
+
+  const sousTotalCents = items.reduce((somme, item) => somme + item.unitPriceCents * item.quantite, 0); // RM-05
+  if (sousTotalCents > MONTANT_MAX_CENTS) {
+    throw new ErreurCommande("Le sous-total dépasse 1 000 000 $. Veuillez réduire les quantités.");
+  }
+  const taxes = calculerTaxes(sousTotalCents); // RM-06
+
+  return {
+    items,
+    subtotalCents: taxes.base,
+    tpsCents: taxes.tps,
+    tvqCents: taxes.tvq,
+    totalCents: taxes.total,
+  };
+}
+
+/**
+ * Crée la commande PENDING à partir du panier de cet utilisateur, en une seule transaction :
+ * réservation du stock, commande et lignes, panier vidé. Si une étape échoue, rien n'est enregistré.
+ */
+export async function creerCommande(userId: string, maintenant: Date = new Date()): Promise<ResultatCommande> {
+  try {
+    const orderId = await prisma.$transaction(
+      async (tx) => {
+        // 1. Le panier est relu ici, dans la transaction : on ne se fie à rien de ce que la page a affiché (RM-08).
+        const lignes = await tx.panierItem.findMany({
+          where: { panier: { userId } },
+          // Toujours le même ordre de verrouillage des produits : deux commandes simultanées ne se bloquent pas
+          // mutuellement (interblocage).
+          orderBy: { productId: "asc" },
+          select: {
+            id: true,
+            quantite: true,
+            product: { select: { id: true, name: true, saleFormat: true, priceCents: true, isActive: true } },
+          },
+        });
+        if (lignes.length === 0) throw new ErreurCommande("Votre panier est vide.");
+
+        const inactif = lignes.find((ligne) => !ligne.product.isActive);
+        if (inactif) {
+          throw new ErreurCommande(
+            `« ${inactif.product.name} » n'est plus disponible. Veuillez le retirer de votre panier.`,
+          );
+        }
+
+        const commande = preparerCommande(lignes);
+
+        // 2. Réservation du stock (RM-21) : la condition stock >= quantité est vérifiée par la base au moment
+        //    de l'écriture. Si un autre client a pris le stock entre-temps, count vaut 0 et tout est annulé.
+        for (const item of commande.items) {
+          const { count } = await tx.product.updateMany({
+            where: { id: item.productId, isActive: true, stock: { gte: item.quantite } },
+            data: { stock: { decrement: item.quantite } },
+          });
+          if (count === 0) {
+            throw new ErreurCommande(
+              `Stock insuffisant pour « ${item.productName} ». Veuillez modifier votre panier.`,
+            );
+          }
+        }
+
+        // 3. Commande PENDING (RM-10), stock réservé pendant 30 minutes (RM-21).
+        const order = await tx.order.create({
+          data: {
+            userId,
+            status: "PENDING",
+            subtotalCents: commande.subtotalCents,
+            tpsCents: commande.tpsCents,
+            tvqCents: commande.tvqCents,
+            totalCents: commande.totalCents,
+            reservedUntil: new Date(maintenant.getTime() + DUREE_RESERVATION_MS),
+            items: { create: commande.items },
+          },
+          select: { id: true },
+        });
+
+        // 4. Panier vidé. Double clic : la 2e transaction attend la 1re, ne trouve plus les lignes à supprimer
+        //    et est annulée en entier (ENF-09).
+        const { count } = await tx.panierItem.deleteMany({
+          where: { id: { in: lignes.map((ligne) => ligne.id) } },
+        });
+        if (count !== lignes.length) throw new ErreurCommande(PANIER_MODIFIE);
+
+        return order.id;
+      },
+      { timeout: 10_000 },
+    );
+
+    return { ok: true, orderId };
+  } catch (erreur) {
+    if (erreur instanceof ErreurCommande) return { ok: false, message: erreur.message };
+    throw erreur;
+  }
+}
+
+/**
+ * Annule une commande PENDING et rend son stock, une seule fois (RM-21).
+ * Retourne false si la commande n'était pas PENDING (déjà annulée, payée...) : rien n'est modifié.
+ * Utilisée par l'expiration de la session Stripe ; l'appelant vérifie les droits.
+ */
+export async function annulerCommande(orderId: string): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    // Le changement de statut n'a lieu que si la commande est encore PENDING : un 2e appel trouve CANCELED,
+    // count vaut 0 et le stock n'est pas rendu deux fois. Une commande PAID garde son stock.
+    const { count } = await tx.order.updateMany({
+      where: { id: orderId, status: "PENDING" },
+      data: { status: "CANCELED" },
+    });
+    if (count === 0) return false;
+
+    const items = await tx.orderItem.findMany({
+      where: { orderId },
+      orderBy: { productId: "asc" },
+      select: { productId: true, quantite: true },
+    });
+    for (const { productId, quantite } of items) {
+      if (!productId) continue; // produit supprimé du catalogue : plus de stock à rendre
+      await tx.product.update({ where: { id: productId }, data: { stock: { increment: quantite } } });
+    }
+    return true;
+  });
+}
+
+/** Une commande de cet utilisateur, avec ses lignes ; null si elle n'existe pas ou appartient à un autre client (RM-14). */
+export async function lireCommande(userId: string, orderId: string) {
+  return prisma.order.findFirst({
+    where: { id: orderId, userId },
+    select: {
+      id: true,
+      status: true,
+      subtotalCents: true,
+      tpsCents: true,
+      tvqCents: true,
+      totalCents: true,
+      reservedUntil: true,
+      createdAt: true,
+      items: {
+        orderBy: { productName: "asc" },
+        select: { id: true, productName: true, saleFormat: true, unitPriceCents: true, quantite: true },
+      },
+    },
+  });
+}
