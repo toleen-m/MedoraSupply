@@ -158,6 +158,21 @@ export async function annulerCommande(orderId: string): Promise<boolean> {
   });
 }
 
+/** Les commandes de cet utilisateur, de la plus récente à la plus ancienne (US-11, RM-14 : filtrées par userId). */
+export async function listerCommandes(userId: string) {
+  return prisma.order.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      createdAt: true,
+      totalCents: true,
+      status: true,
+      _count: { select: { items: true } }, // nombre de lignes de la commande
+    },
+  });
+}
+
 /** Une commande de cet utilisateur, avec ses lignes ; null si elle n'existe pas ou appartient à un autre client (RM-14). */
 export async function lireCommande(userId: string, orderId: string) {
   return prisma.order.findFirst({
