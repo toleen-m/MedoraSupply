@@ -5,13 +5,13 @@ const db = vi.hoisted(() => ({
   $transaction: vi.fn(),
   panierItem: { findMany: vi.fn(), deleteMany: vi.fn() },
   product: { updateMany: vi.fn(), update: vi.fn() },
-  order: { create: vi.fn(), updateMany: vi.fn() },
+  order: { create: vi.fn(), updateMany: vi.fn(), findMany: vi.fn() },
   orderItem: { findMany: vi.fn() },
 }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 
-import { annulerCommande, creerCommande, DUREE_RESERVATION_MS, preparerCommande } from "./commande";
+import { annulerCommande, creerCommande, DUREE_RESERVATION_MS, listerCommandes, preparerCommande } from "./commande";
 
 const gants = { id: "p_gants", name: "Gants médicaux", saleFormat: "Boîte de 100 gants", priceCents: 1299, isActive: true };
 const masques = { id: "p_masques", name: "Masques médicaux", saleFormat: "Boîte de 50 masques", priceCents: 999, isActive: true };
@@ -143,5 +143,36 @@ describe("annulerCommande", () => {
     db.order.updateMany.mockResolvedValue({ count: 0 });
     expect(await annulerCommande("c1")).toBe(false);
     expect(db.product.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("listerCommandes", () => {
+  it("filtre strictement par userId (RM-14) et trie de la plus récente à la plus ancienne", async () => {
+    db.order.findMany.mockResolvedValue([]);
+    await listerCommandes("user_1");
+    expect(db.order.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: "user_1" }, orderBy: { createdAt: "desc" } }),
+    );
+  });
+
+  it("sélectionne seulement id, createdAt, totalCents, status et le nombre de lignes", async () => {
+    db.order.findMany.mockResolvedValue([]);
+    await listerCommandes("user_1");
+    expect(db.order.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: { id: true, createdAt: true, totalCents: true, status: true, _count: { select: { items: true } } },
+      }),
+    );
+  });
+
+  it("retourne les commandes telles que la base les donne", async () => {
+    const commandes = [{ id: "c2", createdAt: new Date(), totalCents: 1494, status: "PAID", _count: { items: 2 } }];
+    db.order.findMany.mockResolvedValue(commandes);
+    await expect(listerCommandes("user_1")).resolves.toEqual(commandes);
+  });
+
+  it("aucune commande -> liste vide", async () => {
+    db.order.findMany.mockResolvedValue([]);
+    await expect(listerCommandes("user_1")).resolves.toEqual([]);
   });
 });

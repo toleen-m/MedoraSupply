@@ -29,9 +29,12 @@ export function EnTete() {
               </SignUpButton>
             </Show>
             <Show when="signed-in">
-              {/* Les liens Panier, Mes commandes et Administration seront ajoutés ici. */}
+              {/* Le lien Administration sera ajoutés ici. */}
               <Link href="/panier" className="rounded-md px-3 py-2 font-medium text-teal-800 hover:bg-teal-50">
                 Panier
+              </Link>
+              <Link href="/commandes" className="rounded-md px-3 py-2 font-medium text-teal-800 hover:bg-teal-50">
+                Mes commandes
               </Link>
               <UserButton />
             </Show>
