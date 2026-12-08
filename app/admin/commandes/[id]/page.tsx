@@ -9,6 +9,7 @@ import { exigerAdmin } from "@/lib/acces";
 import { lireCommandeAdmin } from "@/lib/services/admin-commandes";
 import { formaterDate, formaterHeure, formaterMontant, LIBELLES_STATUT_COMMANDE } from "@/lib/services/format";
 import { commandeIdSchema } from "@/lib/validation/commande";
+import { BoutonAnnulerCommande } from "./_composants/BoutonAnnulerCommande";
 
 export const metadata = { title: "Commande | Administration | MedoraSupply" };
 
@@ -48,6 +49,12 @@ async function DetailCommandeAdmin({ params }: Pick<PageProps<"/admin/commandes/
           <p className="mt-1 text-sm text-zinc-700">
             Stock réservé jusqu&apos;à {formaterHeure(commande.reservedUntil)}.
           </p>
+        )}
+        {/* Seule une commande PENDING peut être annulée ; une commande PAID ne l'est jamais. */}
+        {commande.status === "PENDING" && (
+          <div className="mt-3">
+            <BoutonAnnulerCommande orderId={commande.id} />
+          </div>
         )}
       </div>
 
