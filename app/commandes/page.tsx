@@ -29,7 +29,7 @@ async function ListeCommandes() {
   if (commandes.length === 0) {
     return (
       <div className="rounded-lg border border-zinc-200 bg-white p-4">
-        <p>Aucune commande disponible.</p>
+        <p>Vous n&apos;avez encore passé aucune commande.</p>
         <Link href="/" className="mt-2 inline-block font-medium text-teal-800 underline">
           Parcourir le catalogue
         </Link>
