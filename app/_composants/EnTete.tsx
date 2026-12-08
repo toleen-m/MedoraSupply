@@ -4,6 +4,18 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Show, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
+import { utilisateurCourant } from "@/lib/acces";
+
+/** Lien « Administration » : affiché seulement si l'utilisateur connecté est ADMIN (le rôle est lu dans notre base). */
+async function LienAdmin() {
+  const user = await utilisateurCourant();
+  if (user?.role !== "ADMIN") return null;
+  return (
+    <Link href="/admin/commandes" className="rounded-md px-3 py-2 font-medium text-teal-800 hover:bg-teal-50">
+      Administration
+    </Link>
+  );
+}
 
 export function EnTete() {
   return (
@@ -29,13 +41,13 @@ export function EnTete() {
               </SignUpButton>
             </Show>
             <Show when="signed-in">
-              {/* Le lien Administration sera ajoutés ici. */}
               <Link href="/panier" className="rounded-md px-3 py-2 font-medium text-teal-800 hover:bg-teal-50">
                 Panier
               </Link>
               <Link href="/commandes" className="rounded-md px-3 py-2 font-medium text-teal-800 hover:bg-teal-50">
                 Mes commandes
               </Link>
+              <LienAdmin />
               <UserButton />
             </Show>
           </Suspense>
