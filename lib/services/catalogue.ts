@@ -50,3 +50,22 @@ export async function listerProduits(recherche: RechercheCatalogue) {
 }
 
 export type ProduitCatalogue = Awaited<ReturnType<typeof listerProduits>>["produits"][number];
+
+/** Un produit pour sa page de détail (US-05), ou null s'il n'existe pas ou est désactivé (RM-22). */
+export async function obtenirProduit(id: string) {
+  return prisma.product.findFirst({
+    where: { id, isActive: true },
+    select: {
+      id: true,
+      name: true,
+      description: true,
+      category: true,
+      priceCents: true,
+      saleFormat: true,
+      stock: true,
+      imageUrl: true,
+    },
+  });
+}
+
+export type ProduitDetail = NonNullable<Awaited<ReturnType<typeof obtenirProduit>>>;
