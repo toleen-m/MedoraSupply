@@ -1,7 +1,12 @@
 
-import { clerkMiddleware } from '@clerk/nextjs/server';
+import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
 
-export default clerkMiddleware();
+// Pages réservées aux utilisateurs connectés (RM-01). Les pages vérifient aussi avec exigerUtilisateur().
+const estRouteProtegee = createRouteMatcher(['/panier(.*)']);
+
+export default clerkMiddleware(async (auth, req) => {
+  if (estRouteProtegee(req)) await auth.protect();
+});
 
 export const config = {
   matcher: [
