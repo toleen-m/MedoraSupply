@@ -1,4 +1,4 @@
-// Page d'une commande (US-08 ; réutilisée plus tard comme retour de Stripe, US-09 / US-10, et pour US-11).
+// Page d'une commande (US-08) et page de retour de Stripe après le paiement (US-09, US-10) ; réutilisée aussi pour US-11.
 // Réservée au client propriétaire : une commande d'un autre client répond « introuvable » (RM-14).
 // Avec cacheComponents, tout ce qui lit l'adresse, la session ou la base est dans un <Suspense>.
 // Les montants affichés sont ceux enregistrés dans la commande (copie au moment de l'achat, RM-07).

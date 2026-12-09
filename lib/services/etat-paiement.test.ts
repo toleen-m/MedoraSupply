@@ -46,11 +46,19 @@ describe("choisirEtatPaiement", () => {
     expect(r.peutActualiser).toBe(false);
   });
 
-  it("réservation expirée l'emporte sur FAILED, session_id et paiement=annule", () => {
-    const r = etat({ reservationExpiree: true, dernierPaiement: "FAILED", retourStripe: true, annuleParClient: true });
+  it("réservation expirée l'emporte sur FAILED et paiement=annule", () => {
+    const r = etat({ reservationExpiree: true, dernierPaiement: "FAILED", annuleParClient: true });
     expect(r.message).toContain("La réservation a expiré");
     expect(r.peutPayer).toBe(false);
     expect(r.peutActualiser).toBe(false);
+  });
+
+  it("PENDING + réservation expirée + session_id -> en cours de vérification, jamais confirmé", () => {
+    const r = etat({ reservationExpiree: true, retourStripe: true });
+    expect(r.titre).toBe("Paiement en cours de vérification");
+    expect(r.titre).not.toBe("Paiement confirmé");
+    expect(r.peutActualiser).toBe(true);
+    expect(r.peutPayer).toBe(false);
   });
 
   it("PENDING + dernier paiement FAILED -> refus, bouton Payer", () => {

@@ -49,21 +49,23 @@ export function choisirEtatPaiement({
     return { titre: "Commande annulée", message: "Cette commande a été annulée.", peutPayer: false, peutActualiser: false };
   }
 
-  // Ici, statut === "PENDING". Un session_id (retour de Stripe, vérification en cours) passe avant un ancien refus.
-  if (reservationExpiree) {
-    return {
-      titre: "Réservation expirée",
-      message: "La réservation a expiré, repassez votre commande depuis le panier.",
-      peutPayer: false,
-      peutActualiser: false,
-    };
-  }
+  // Ici, statut === "PENDING". Un session_id (retour de Stripe) passe avant la réservation expirée et avant un
+  // ancien refus : le client a pu payer juste avant l'expiration, et c'est le webhook signé qui tranchera
+  // l'état final du paiement. Le session_id lui-même ne confirme rien.
   if (retourStripe) {
     return {
       titre: "Paiement en cours de vérification",
       message: "Nous attendons la confirmation de Stripe. Actualisez la page dans quelques instants.",
       peutPayer: false,
       peutActualiser: true,
+    };
+  }
+  if (reservationExpiree) {
+    return {
+      titre: "Réservation expirée",
+      message: "La réservation a expiré, repassez votre commande depuis le panier.",
+      peutPayer: false,
+      peutActualiser: false,
     };
   }
   if (dernierPaiement === "FAILED") {
