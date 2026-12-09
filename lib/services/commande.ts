@@ -190,6 +190,7 @@ export async function lireCommande(userId: string, orderId: string) {
         orderBy: { productName: "asc" },
         select: { id: true, productName: true, saleFormat: true, unitPriceCents: true, quantite: true },
       },
+      payments: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true } }, // statut du dernier paiement
     },
   });
 }
