@@ -39,6 +39,12 @@ describe("retourStripeParamsSchema", () => {
     }
   });
 
+  it("session_id vide -> ignoré (undefined), sans erreur", () => {
+    const r = retourStripeParamsSchema.safeParse({ session_id: "" });
+    expect(r.success).toBe(true);
+    expect(r.data?.session_id).toBeUndefined();
+  });
+
   it("session_id non texte ou tableau -> ignoré (undefined), sans erreur", () => {
     for (const valeur of [42, true, null, {}, ["cs_1", "cs_2"]]) {
       const r = retourStripeParamsSchema.safeParse({ session_id: valeur });

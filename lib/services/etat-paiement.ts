@@ -14,6 +14,8 @@ export type EntreeEtatPaiement = {
   retourStripe: boolean;
   /** Le retour Stripe contient paiement=annule (le client a quitté la page de paiement). */
   annuleParClient: boolean;
+  /** Heure de fin de réservation déjà formatée (ex. « 14:35 »), pour le message par défaut. */
+  heureReservation?: string;
 };
 
 export type EtatPaiement = {
@@ -29,6 +31,7 @@ export function choisirEtatPaiement({
   reservationExpiree,
   retourStripe,
   annuleParClient,
+  heureReservation,
 }: EntreeEtatPaiement): EtatPaiement {
   // 1 à 3 : statuts finaux, prioritaires sur tout paramètre d'adresse (PAID l'emporte même avec paiement=annule).
   if (statut === "PAID") {
@@ -46,20 +49,12 @@ export function choisirEtatPaiement({
     return { titre: "Commande annulée", message: "Cette commande a été annulée.", peutPayer: false, peutActualiser: false };
   }
 
-  // Ici, statut === "PENDING".
+  // Ici, statut === "PENDING". Un session_id (retour de Stripe, vérification en cours) passe avant un ancien refus.
   if (reservationExpiree) {
     return {
       titre: "Réservation expirée",
       message: "La réservation a expiré, repassez votre commande depuis le panier.",
       peutPayer: false,
-      peutActualiser: false,
-    };
-  }
-  if (dernierPaiement === "FAILED") {
-    return {
-      titre: "Paiement refusé",
-      message: "Le paiement n'a pas été accepté. Vous pouvez réessayer.",
-      peutPayer: true,
       peutActualiser: false,
     };
   }
@@ -69,6 +64,14 @@ export function choisirEtatPaiement({
       message: "Nous attendons la confirmation de Stripe. Actualisez la page dans quelques instants.",
       peutPayer: false,
       peutActualiser: true,
+    };
+  }
+  if (dernierPaiement === "FAILED") {
+    return {
+      titre: "Paiement refusé",
+      message: "Le paiement n'a pas été accepté. Vous pouvez réessayer.",
+      peutPayer: true,
+      peutActualiser: false,
     };
   }
   if (annuleParClient) {
@@ -81,7 +84,9 @@ export function choisirEtatPaiement({
   }
   return {
     titre: "En attente de paiement",
-    message: "Le stock de vos produits est réservé. La commande sera annulée à la fin de la réservation si elle n'est pas payée.",
+    message: heureReservation
+      ? `Le stock de vos produits est réservé jusqu'à ${heureReservation}. Après cette heure, la commande sera annulée si elle n'est pas payée.`
+      : "Le stock de vos produits est réservé. Après la fin de la réservation, la commande sera annulée si elle n'est pas payée.",
     peutPayer: true,
     peutActualiser: false,
   };

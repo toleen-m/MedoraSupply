@@ -60,13 +60,6 @@ describe("choisirEtatPaiement", () => {
     expect(r.peutActualiser).toBe(false);
   });
 
-  it("FAILED l'emporte sur session_id et paiement=annule", () => {
-    const r = etat({ dernierPaiement: "FAILED", retourStripe: true, annuleParClient: true });
-    expect(r.message).toContain("Le paiement n'a pas été accepté");
-    expect(r.peutPayer).toBe(true);
-    expect(r.peutActualiser).toBe(false);
-  });
-
   it("PENDING + session_id -> en cours de vérification, bouton Actualiser, jamais confirmé", () => {
     const r = etat({ retourStripe: true });
     expect(r.titre).toBe("Paiement en cours de vérification");
@@ -79,6 +72,20 @@ describe("choisirEtatPaiement", () => {
     const r = etat({ dernierPaiement: "SUCCEEDED", retourStripe: true });
     expect(r.titre).toBe("Paiement en cours de vérification");
     expect(r.titre).not.toBe("Paiement confirmé");
+  });
+
+  it("session_id l'emporte sur un dernier paiement FAILED : vérification, pas de bouton Payer", () => {
+    const r = etat({ dernierPaiement: "FAILED", retourStripe: true });
+    expect(r.titre).toBe("Paiement en cours de vérification");
+    expect(r.peutActualiser).toBe(true);
+    expect(r.peutPayer).toBe(false);
+  });
+
+  it("FAILED sans session_id l'emporte sur paiement=annule", () => {
+    const r = etat({ dernierPaiement: "FAILED", annuleParClient: true });
+    expect(r.message).toContain("Le paiement n'a pas été accepté");
+    expect(r.peutPayer).toBe(true);
+    expect(r.peutActualiser).toBe(false);
   });
 
   it("session_id l'emporte sur paiement=annule", () => {
@@ -95,7 +102,16 @@ describe("choisirEtatPaiement", () => {
     expect(r.peutActualiser).toBe(false);
   });
 
-  it("PENDING autrement -> message de réservation, bouton Payer", () => {
+  it("PENDING autrement avec heure -> message de réservation complet d'origine, bouton Payer", () => {
+    const r = etat({ heureReservation: "14:35" });
+    expect(r.message).toBe(
+      "Le stock de vos produits est réservé jusqu'à 14:35. Après cette heure, la commande sera annulée si elle n'est pas payée.",
+    );
+    expect(r.peutPayer).toBe(true);
+    expect(r.peutActualiser).toBe(false);
+  });
+
+  it("PENDING autrement sans heure -> message de réservation générique, bouton Payer", () => {
     const r = etat({});
     expect(r.message).toContain("réservé");
     expect(r.peutPayer).toBe(true);

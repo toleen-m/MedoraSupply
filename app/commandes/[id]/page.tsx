@@ -9,7 +9,7 @@ import { Suspense } from "react";
 import { exigerUtilisateur } from "@/lib/acces";
 import { lireCommande } from "@/lib/services/commande";
 import { choisirEtatPaiement, type EtatPaiement } from "@/lib/services/etat-paiement";
-import { formaterDate, formaterHeure, formaterMontant, LIBELLES_STATUT_COMMANDE } from "@/lib/services/format";
+import { formaterDate, formaterHeure, formaterMontant } from "@/lib/services/format";
 import { commandeIdSchema, retourStripeParamsSchema } from "@/lib/validation/commande";
 import { ActualiserCommande } from "./_composants/ActualiserCommande";
 import { BoutonPayer } from "./_composants/BoutonPayer";
@@ -44,6 +44,7 @@ async function DetailCommande({ params, searchParams }: Pick<PageProps<"/command
     reservationExpiree,
     retourStripe: retour.session_id !== undefined,
     annuleParClient: retour.paiement === "annule",
+    heureReservation: !reservationExpiree && commande.reservedUntil ? formaterHeure(commande.reservedUntil) : undefined,
   });
 
   return (
@@ -55,9 +56,7 @@ async function DetailCommande({ params, searchParams }: Pick<PageProps<"/command
 
       <EtatCommande
         orderId={commande.id}
-        statut={commande.status}
         etat={etat}
-        reservedUntil={reservationExpiree ? null : commande.reservedUntil}
         libelleMontant={formaterMontant(commande.totalCents)}
       />
 
@@ -109,21 +108,18 @@ async function DetailCommande({ params, searchParams }: Pick<PageProps<"/command
 
 type ProprietesEtat = {
   orderId: string;
-  statut: keyof typeof LIBELLES_STATUT_COMMANDE;
   etat: EtatPaiement;
-  reservedUntil: Date | null; // null quand la réservation est expirée
   libelleMontant: string;
 };
 
-function EtatCommande({ orderId, statut, etat, reservedUntil, libelleMontant }: ProprietesEtat) {
+function EtatCommande({ orderId, etat, libelleMontant }: ProprietesEtat) {
   return (
-    <div role="status" className="rounded-md border border-zinc-200 bg-white p-4">
-      <p className="font-semibold">{etat.titre}</p>
-      <p className="text-sm text-zinc-600">Statut : {LIBELLES_STATUT_COMMANDE[statut]}</p>
-      <p className="mt-1 text-sm text-zinc-700">{etat.message}</p>
-      {statut === "PENDING" && reservedUntil && (
-        <p className="mt-1 text-sm text-zinc-700">Stock réservé jusqu&apos;à {formaterHeure(reservedUntil)}.</p>
-      )}
+    <div className="rounded-md border border-zinc-200 bg-white p-4">
+      {/* Seul le texte est dans la zone live : les boutons restent à l'extérieur (ENF-10). */}
+      <div role="status">
+        <p className="font-semibold">{etat.titre}</p>
+        <p className="mt-1 text-sm text-zinc-700">{etat.message}</p>
+      </div>
       {/* Le serveur revérifie tout au clic (propriétaire, statut, réservation) : ce bouton n'est qu'un raccourci. */}
       {etat.peutPayer && <BoutonPayer orderId={orderId} libelleMontant={libelleMontant} />}
       {etat.peutActualiser && <ActualiserCommande />}
