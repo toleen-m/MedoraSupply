@@ -8,29 +8,43 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { exigerUtilisateur } from "@/lib/acces";
 import { lireCommande } from "@/lib/services/commande";
+import { choisirEtatPaiement, type EtatPaiement } from "@/lib/services/etat-paiement";
 import { formaterDate, formaterHeure, formaterMontant, LIBELLES_STATUT_COMMANDE } from "@/lib/services/format";
-import { commandeIdSchema } from "@/lib/validation/commande";
+import { commandeIdSchema, retourStripeParamsSchema } from "@/lib/validation/commande";
+import { ActualiserCommande } from "./_composants/ActualiserCommande";
 import { BoutonPayer } from "./_composants/BoutonPayer";
 
 export const metadata = { title: "Ma commande | MedoraSupply" };
 
-export default function PageCommande({ params }: PageProps<"/commandes/[id]">) {
+export default function PageCommande({ params, searchParams }: PageProps<"/commandes/[id]">) {
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
       <Suspense fallback={<p className="text-zinc-600">Chargement de la commande…</p>}>
-        <DetailCommande params={params} />
+        <DetailCommande params={params} searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function DetailCommande({ params }: Pick<PageProps<"/commandes/[id]">, "params">) {
+async function DetailCommande({ params, searchParams }: Pick<PageProps<"/commandes/[id]">, "params" | "searchParams">) {
   const user = await exigerUtilisateur(); // RM-01
   const id = commandeIdSchema.safeParse((await params).id);
   if (!id.success) notFound();
 
   const commande = await lireCommande(user.id, id.data); // filtrée par userId (RM-14)
   if (!commande) notFound();
+
+  // Paramètres de retour de Stripe : toute valeur invalide est ignorée. session_id ne prouve rien (RM-11).
+  const retour = retourStripeParamsSchema.parse(await searchParams);
+  // Lu après la session (exigerUtilisateur) : la page est dynamique, l'heure est celle de la requête.
+  const reservationExpiree = !commande.reservedUntil || commande.reservedUntil <= new Date();
+  const etat = choisirEtatPaiement({
+    statut: commande.status,
+    dernierPaiement: commande.payments[0]?.status ?? null,
+    reservationExpiree,
+    retourStripe: retour.session_id !== undefined,
+    annuleParClient: retour.paiement === "annule",
+  });
 
   return (
     <article className="flex flex-col gap-6">
@@ -42,9 +56,8 @@ async function DetailCommande({ params }: Pick<PageProps<"/commandes/[id]">, "pa
       <EtatCommande
         orderId={commande.id}
         statut={commande.status}
-        reservedUntil={commande.reservedUntil}
-        // Lu après la session (exigerUtilisateur) : la page est dynamique, l'heure est celle de la requête.
-        reservationExpiree={!commande.reservedUntil || commande.reservedUntil <= new Date()}
+        etat={etat}
+        reservedUntil={reservationExpiree ? null : commande.reservedUntil}
         libelleMontant={formaterMontant(commande.totalCents)}
       />
 
@@ -97,30 +110,23 @@ async function DetailCommande({ params }: Pick<PageProps<"/commandes/[id]">, "pa
 type ProprietesEtat = {
   orderId: string;
   statut: keyof typeof LIBELLES_STATUT_COMMANDE;
-  reservedUntil: Date | null;
-  reservationExpiree: boolean;
+  etat: EtatPaiement;
+  reservedUntil: Date | null; // null quand la réservation est expirée
   libelleMontant: string;
 };
 
-function EtatCommande({ orderId, statut, reservedUntil, reservationExpiree, libelleMontant }: ProprietesEtat) {
+function EtatCommande({ orderId, statut, etat, reservedUntil, libelleMontant }: ProprietesEtat) {
   return (
     <div role="status" className="rounded-md border border-zinc-200 bg-white p-4">
-      <p className="font-semibold">Statut : {LIBELLES_STATUT_COMMANDE[statut]}</p>
-      {statut === "PENDING" && !reservationExpiree && reservedUntil && (
-        <>
-          <p className="mt-1 text-sm text-zinc-700">
-            Le stock de vos produits est réservé jusqu&apos;à {formaterHeure(reservedUntil)}. Après cette heure, la
-            commande sera annulée si elle n&apos;est pas payée.
-          </p>
-          {/* Le serveur revérifie tout au clic (propriétaire, statut, réservation) : ce bouton n'est qu'un raccourci. */}
-          <BoutonPayer orderId={orderId} libelleMontant={libelleMontant} />
-        </>
+      <p className="font-semibold">{etat.titre}</p>
+      <p className="text-sm text-zinc-600">Statut : {LIBELLES_STATUT_COMMANDE[statut]}</p>
+      <p className="mt-1 text-sm text-zinc-700">{etat.message}</p>
+      {statut === "PENDING" && reservedUntil && (
+        <p className="mt-1 text-sm text-zinc-700">Stock réservé jusqu&apos;à {formaterHeure(reservedUntil)}.</p>
       )}
-      {statut === "PENDING" && reservationExpiree && (
-        <p className="mt-1 text-sm text-zinc-700">
-          La réservation de cette commande a expiré. Veuillez repasser votre commande depuis le panier.
-        </p>
-      )}
+      {/* Le serveur revérifie tout au clic (propriétaire, statut, réservation) : ce bouton n'est qu'un raccourci. */}
+      {etat.peutPayer && <BoutonPayer orderId={orderId} libelleMontant={libelleMontant} />}
+      {etat.peutActualiser && <ActualiserCommande />}
     </div>
   );
 }
