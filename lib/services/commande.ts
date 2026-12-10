@@ -162,6 +162,25 @@ export async function annulerCommande(orderId: string): Promise<boolean> {
   return prisma.$transaction((tx) => annulerCommandeTx(tx, orderId));
 }
 
+/**
+ * Annule les commandes PENDING dont la réservation est finie et qui n'ont jamais eu de session Stripe (RM-21).
+ * Celles qui ont une session sont annulées par le webhook checkout.session.expired. Une transaction par commande :
+ * une erreur sur l'une n'empêche pas les autres, ni la page qui a appelé cette fonction.
+ */
+export async function annulerCommandesExpirees(maintenant: Date = new Date()): Promise<void> {
+  const expirees = await prisma.order.findMany({
+    where: { status: "PENDING", reservedUntil: { lt: maintenant }, stripeSessionId: null },
+    select: { id: true },
+  });
+  for (const { id } of expirees) {
+    try {
+      await annulerCommande(id);
+    } catch (erreur) {
+      console.error(`Impossible d'annuler la commande expirée ${id} :`, erreur);
+    }
+  }
+}
+
 /** Les commandes de cet utilisateur, de la plus récente à la plus ancienne (US-11, RM-14 : filtrées par userId). */
 export async function listerCommandes(userId: string) {
   return prisma.order.findMany({
