@@ -18,6 +18,7 @@ import {
   creerCommande,
   DUREE_RESERVATION_MS,
   listerCommandes,
+  lireCommande,
   preparerCommande,
 } from "./commande";
 
@@ -208,7 +209,27 @@ describe("annulerCommandesExpirees", () => {
   });
 });
 
+describe("lireCommande", () => {
+  it("annule d'abord les commandes expirées, puis lit la commande filtrée par userId (RM-14)", async () => {
+    db.order.findMany.mockResolvedValue([]);
+    db.order.findFirst.mockResolvedValue(null);
+
+    await lireCommande("user_1", "c1");
+
+    expect(db.order.findMany.mock.invocationCallOrder[0]).toBeLessThan(db.order.findFirst.mock.invocationCallOrder[0]);
+    expect(db.order.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "c1", userId: "user_1" } }));
+  });
+});
+
 describe("listerCommandes", () => {
+  it("annule d'abord les commandes expirées, puis liste celles de l'utilisateur", async () => {
+    db.order.findMany.mockResolvedValue([]);
+    await listerCommandes("user_1");
+    expect(db.order.findMany).toHaveBeenCalledTimes(2);
+    expect(db.order.findMany.mock.calls[0][0].where).toMatchObject({ status: "PENDING", stripeSessionId: null });
+    expect(db.order.findMany.mock.calls[1][0].where).toEqual({ userId: "user_1" });
+  });
+
   it("filtre strictement par userId (RM-14) et trie de la plus récente à la plus ancienne", async () => {
     db.order.findMany.mockResolvedValue([]);
     await listerCommandes("user_1");
