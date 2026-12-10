@@ -170,7 +170,7 @@ async function enregistrerEchec(tx: Transaction, intent: Stripe.PaymentIntent) {
 
 /**
  * Session Stripe expirée (RM-21) : la commande PENDING qui a CETTE session est annulée et son stock rendu une seule fois,
- * Une session qui n'est plus celle de la commande (ancienne session,
+ * et le Payment de la session passe à FAILED. Une session qui n'est plus celle de la commande (ancienne session,
  * remplacée par une nouvelle) ne change rien, et une commande PAID n'est jamais annulée.
  */
 async function annulerSessionExpiree(tx: Transaction, sessionId: string) {
@@ -178,4 +178,8 @@ async function annulerSessionExpiree(tx: Transaction, sessionId: string) {
   if (!commande || commande.status === "PAID") return;
 
   await annulerCommandeTx(tx, commande.id);
+  await tx.payment.updateMany({
+    where: { orderId: commande.id, stripeSessionId: sessionId, status: "PENDING" },
+    data: { status: "FAILED" },
+  });
 }
