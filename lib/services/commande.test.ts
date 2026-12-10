@@ -5,13 +5,21 @@ const db = vi.hoisted(() => ({
   $transaction: vi.fn(),
   panierItem: { findMany: vi.fn(), deleteMany: vi.fn() },
   product: { updateMany: vi.fn(), update: vi.fn() },
-  order: { create: vi.fn(), updateMany: vi.fn(), findMany: vi.fn() },
+  order: { create: vi.fn(), updateMany: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
   orderItem: { findMany: vi.fn() },
 }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 
-import { annulerCommande, creerCommande, DUREE_RESERVATION_MS, listerCommandes, preparerCommande } from "./commande";
+import {
+  annulerCommande,
+  annulerCommandesExpirees,
+  annulerCommandeTx,
+  creerCommande,
+  DUREE_RESERVATION_MS,
+  listerCommandes,
+  preparerCommande,
+} from "./commande";
 
 const gants = { id: "p_gants", name: "Gants médicaux", saleFormat: "Boîte de 100 gants", priceCents: 1299, isActive: true };
 const masques = { id: "p_masques", name: "Masques médicaux", saleFormat: "Boîte de 50 masques", priceCents: 999, isActive: true };
@@ -143,6 +151,60 @@ describe("annulerCommande", () => {
     db.order.updateMany.mockResolvedValue({ count: 0 });
     expect(await annulerCommande("c1")).toBe(false);
     expect(db.product.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("annulerCommandeTx", () => {
+  it("utilise la transaction reçue : annule et rend le stock sans ouvrir de nouvelle transaction", async () => {
+    db.order.updateMany.mockResolvedValue({ count: 1 });
+    db.orderItem.findMany.mockResolvedValue([{ productId: "p_gants", quantite: 2 }]);
+
+    expect(await annulerCommandeTx(db as never, "c1")).toBe(true);
+    expect(db.$transaction).not.toHaveBeenCalled();
+    expect(db.product.update).toHaveBeenCalledWith({ where: { id: "p_gants" }, data: { stock: { increment: 2 } } });
+  });
+});
+
+describe("annulerCommandesExpirees", () => {
+  const maintenant = new Date("2026-12-09T15:00:00Z");
+
+  it("cherche seulement les PENDING expirées sans session Stripe", async () => {
+    db.order.findMany.mockResolvedValue([]);
+    await annulerCommandesExpirees(maintenant);
+    expect(db.order.findMany).toHaveBeenCalledWith({
+      where: { status: "PENDING", reservedUntil: { lt: maintenant }, stripeSessionId: null },
+      select: { id: true },
+    });
+  });
+
+  it("annule chaque commande trouvée dans sa propre transaction et rend son stock", async () => {
+    db.order.findMany.mockResolvedValue([{ id: "c1" }, { id: "c2" }]);
+    db.order.updateMany.mockResolvedValue({ count: 1 });
+    db.orderItem.findMany.mockResolvedValue([{ productId: "p_gants", quantite: 1 }]);
+
+    await annulerCommandesExpirees(maintenant);
+
+    expect(db.$transaction).toHaveBeenCalledTimes(2);
+    expect(db.order.updateMany).toHaveBeenCalledWith({ where: { id: "c1", status: "PENDING" }, data: { status: "CANCELED" } });
+    expect(db.order.updateMany).toHaveBeenCalledWith({ where: { id: "c2", status: "PENDING" }, data: { status: "CANCELED" } });
+    expect(db.product.update).toHaveBeenCalledTimes(2);
+  });
+
+  it("aucune commande éligible -> aucune annulation", async () => {
+    db.order.findMany.mockResolvedValue([]);
+    await annulerCommandesExpirees(maintenant);
+    expect(db.$transaction).not.toHaveBeenCalled();
+    expect(db.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("une erreur sur une commande n'empêche pas les suivantes", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    db.order.findMany.mockResolvedValue([{ id: "c1" }, { id: "c2" }]);
+    db.order.updateMany.mockRejectedValueOnce(new Error("base")).mockResolvedValueOnce({ count: 1 });
+    db.orderItem.findMany.mockResolvedValue([]);
+
+    await expect(annulerCommandesExpirees(maintenant)).resolves.toBeUndefined();
+    expect(db.order.updateMany).toHaveBeenCalledTimes(2);
   });
 });
 
