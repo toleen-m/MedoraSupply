@@ -97,4 +97,32 @@ describe("annulerCommandeAdminAction", () => {
     expect(await annulerCommandeAdminAction(null, formulaire())).toEqual({ message: "Commande introuvable." });
     expect(annulerCommande).not.toHaveBeenCalled();
   });
+
+    it("webhook a déjà annulé la commande -> succès même si annulerCommande retourne false", async () => {
+    sessions.retrieve.mockResolvedValue({ id: "cs_test_1", status: "open" });
+    annulerCommande.mockResolvedValue(false);
+
+    db.order.findUnique
+      .mockResolvedValueOnce({ status: "PENDING", stripeSessionId: "cs_test_1" })
+      .mockResolvedValueOnce({ status: "CANCELED" });
+
+    expect(await annulerCommandeAdminAction(null, formulaire())).toBeNull();
+
+    expect(db.order.findUnique).toHaveBeenCalledTimes(2);
+  });
+
+    it("commande PAID après annulation concurrente -> message de refus", async () => {
+    sessions.retrieve.mockResolvedValue({ id: "cs_test_1", status: "open" });
+    annulerCommande.mockResolvedValue(false);
+
+    db.order.findUnique
+      .mockResolvedValueOnce({ status: "PENDING", stripeSessionId: "cs_test_1" })
+      .mockResolvedValueOnce({ status: "PAID" });
+
+    expect(await annulerCommandeAdminAction(null, formulaire())).toEqual({
+      message: "Cette commande ne peut plus être annulée.",
+    });
+
+    expect(db.order.findUnique).toHaveBeenCalledTimes(2);
+  });
 });
