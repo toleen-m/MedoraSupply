@@ -58,7 +58,16 @@ export async function annulerCommandeAdminAction(
   // Dans tous les cas, la page affichée peut être périmée (ex. la commande vient d'être payée ou annulée).
   revalidatePath("/admin/commandes");
   revalidatePath(`/admin/commandes/${orderId.data}`);
+  if (!annulee) {
+    const commandeRelue = await prisma.order.findUnique({
+      where: { id: orderId.data },
+      select: { status: true },
+    });
 
-  if (!annulee) return { message: "Cette commande ne peut plus être annulée." };
+    if (commandeRelue?.status === "CANCELED") return null;
+
+    return { message: "Cette commande ne peut plus être annulée." };
+  }
+
   return null;
 }
