@@ -167,7 +167,7 @@ describe("listerCommandes", () => {
 
   it("retourne les commandes telles que la base les donne", async () => {
     const commandes = [{ id: "c2", createdAt: new Date(), totalCents: 1494, status: "PAID", _count: { items: 2 } }];
-    db.order.findMany.mockResolvedValue(commandes);
+    db.order.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce(commandes); // 1er appel : commandes expirées
     await expect(listerCommandes("user_1")).resolves.toEqual(commandes);
   });
 

@@ -4,9 +4,11 @@
 
 import type { OrderStatus } from "@/app/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
+import { annulerCommandesExpirees } from "./commande";
 
 /** Toutes les commandes, de la plus récente à la plus ancienne ; filtrées par statut seulement si demandé. */
 export async function listerToutesCommandes(statut?: OrderStatus) {
+  await annulerCommandesExpirees();
   return prisma.order.findMany({
     where: statut ? { status: statut } : {},
     orderBy: { createdAt: "desc" },

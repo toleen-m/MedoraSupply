@@ -183,6 +183,7 @@ export async function annulerCommandesExpirees(maintenant: Date = new Date()): P
 
 /** Les commandes de cet utilisateur, de la plus récente à la plus ancienne (US-11, RM-14 : filtrées par userId). */
 export async function listerCommandes(userId: string) {
+  await annulerCommandesExpirees();
   return prisma.order.findMany({
     where: { userId },
     orderBy: { createdAt: "desc" },
@@ -198,6 +199,7 @@ export async function listerCommandes(userId: string) {
 
 /** Une commande de cet utilisateur, avec ses lignes ; null si elle n'existe pas ou appartient à un autre client (RM-14). */
 export async function lireCommande(userId: string, orderId: string) {
+  await annulerCommandesExpirees();
   return prisma.order.findFirst({
     where: { id: orderId, userId },
     select: {
