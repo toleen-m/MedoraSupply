@@ -191,3 +191,81 @@ describe("autres événements", () => {
     },
   );
 });
+
+describe("checkout.session.expired (RM-21)", () => {
+  const sessionExpiree = { id: "cs_test_1" };
+
+  it("session en cours de la commande -> CANCELED, stock rendu, Payment PENDING -> FAILED", async () => {
+    db.orderItem.findMany.mockResolvedValue([
+      { productId: "p_gants", quantite: 3 },
+      { productId: null, quantite: 1 }, // produit supprimé du catalogue
+    ]);
+
+    expect(await traiterEvenementStripe(evenement("checkout.session.expired", sessionExpiree))).toBe("traite");
+
+    expect(db.order.findUnique).toHaveBeenCalledWith({
+      where: { stripeSessionId: "cs_test_1" },
+      select: { id: true, status: true },
+    });
+    expect(db.order.updateMany).toHaveBeenCalledWith({
+      where: { id: "commande_1", status: "PENDING" },
+      data: { status: "CANCELED" },
+    });
+    expect(db.product.update).toHaveBeenCalledOnce();
+    expect(db.product.update).toHaveBeenCalledWith({ where: { id: "p_gants" }, data: { stock: { increment: 3 } } });
+    expect(db.payment.updateMany).toHaveBeenCalledWith({
+      where: { orderId: "commande_1", stripeSessionId: "cs_test_1", status: "PENDING" },
+      data: { status: "FAILED" },
+    });
+  });
+
+  it("ancienne session (aucune commande ne l'a comme session en cours) -> aucun changement", async () => {
+    db.order.findUnique.mockResolvedValue(null);
+
+    await traiterEvenementStripe(evenement("checkout.session.expired", { id: "cs_ancienne" }));
+
+    expect(db.order.updateMany).not.toHaveBeenCalled();
+    expect(db.product.update).not.toHaveBeenCalled();
+    expect(db.payment.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("commande PAID -> jamais annulée, stock et paiement intacts", async () => {
+    db.order.findUnique.mockResolvedValue({ id: "commande_1", status: "PAID" });
+
+    await traiterEvenementStripe(evenement("checkout.session.expired", sessionExpiree));
+
+    expect(db.order.updateMany).not.toHaveBeenCalled();
+    expect(db.product.update).not.toHaveBeenCalled();
+    expect(db.payment.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("commande déjà annulée (count 0) -> le stock n'est pas rendu une 2e fois", async () => {
+    db.order.findUnique.mockResolvedValue({ id: "commande_1", status: "CANCELED" });
+    db.order.updateMany.mockResolvedValue({ count: 0 });
+
+    await traiterEvenementStripe(evenement("checkout.session.expired", sessionExpiree));
+
+    expect(db.product.update).not.toHaveBeenCalled();
+  });
+
+  it("événement reçu deux fois (P2002) -> le stock n'est rendu qu'une seule fois (RM-13)", async () => {
+    db.orderItem.findMany.mockResolvedValue([{ productId: "p_gants", quantite: 3 }]);
+    db.webhookEvent.create
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError("Unique constraint failed", { code: "P2002", clientVersion: "test" }),
+      );
+    const e = evenement("checkout.session.expired", sessionExpiree, "evt_expire");
+
+    expect(await traiterEvenementStripe(e)).toBe("traite");
+    expect(await traiterEvenementStripe(e)).toBe("deja-traite");
+
+    expect(db.product.update).toHaveBeenCalledTimes(1);
+    expect(db.order.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("annulation et enregistrement de l'événement dans la même transaction", async () => {
+    await traiterEvenementStripe(evenement("checkout.session.expired", sessionExpiree));
+    expect(db.$transaction).toHaveBeenCalledOnce();
+  });
+});
