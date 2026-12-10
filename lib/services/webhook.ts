@@ -7,6 +7,7 @@
 import type Stripe from "stripe";
 import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { annulerCommandeTx } from "./commande";
 
 type Transaction = Prisma.TransactionClient;
 
@@ -77,9 +78,13 @@ async function appliquerEvenement(tx: Transaction, event: Stripe.Event) {
       return;
     }
 
+    case "checkout.session.expired": {
+      await annulerSessionExpiree(tx, event.data.object.id);
+      return;
+    }
+
     default:
-      // Événement enregistré dans WebhookEvent, sans autre action
-      // (checkout.session.expired : tâche 11 ; charge.refunded : remboursements).
+      // Événement enregistré dans WebhookEvent, sans autre action (charge.refunded : remboursements).
       return;
   }
 }
@@ -161,4 +166,16 @@ async function enregistrerEchec(tx: Transaction, intent: Stripe.PaymentIntent) {
     where: { orderId, stripeSessionId: commande.stripeSessionId, status: { not: "SUCCEEDED" } },
     data: { status: "FAILED", stripePaymentIntentId: intent.id },
   });
+}
+
+/**
+ * Session Stripe expirée (RM-21) : la commande PENDING qui a CETTE session est annulée et son stock rendu une seule fois,
+ * Une session qui n'est plus celle de la commande (ancienne session,
+ * remplacée par une nouvelle) ne change rien, et une commande PAID n'est jamais annulée.
+ */
+async function annulerSessionExpiree(tx: Transaction, sessionId: string) {
+  const commande = await tx.order.findUnique({ where: { stripeSessionId: sessionId }, select: { id: true, status: true } });
+  if (!commande || commande.status === "PAID") return;
+
+  await annulerCommandeTx(tx, commande.id);
 }

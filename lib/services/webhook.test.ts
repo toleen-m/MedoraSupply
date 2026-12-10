@@ -8,6 +8,8 @@ const db = vi.hoisted(() => ({
   webhookEvent: { create: vi.fn() },
   order: { findUnique: vi.fn(), updateMany: vi.fn() },
   payment: { updateMany: vi.fn() },
+  orderItem: { findMany: vi.fn() },
+  product: { update: vi.fn() },
 }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
@@ -39,6 +41,7 @@ beforeEach(() => {
   db.order.findUnique.mockResolvedValue(commande);
   db.order.updateMany.mockResolvedValue({ count: 1 });
   db.payment.updateMany.mockResolvedValue({ count: 1 });
+  db.orderItem.findMany.mockResolvedValue([]);
 });
 
 describe("idempotence (RM-13)", () => {
@@ -178,7 +181,7 @@ describe("payment_intent.payment_failed", () => {
 });
 
 describe("autres événements", () => {
-  it.each(["checkout.session.expired", "charge.refunded", "customer.created"])(
+  it.each(["charge.refunded", "customer.created"])(
     "%s -> seulement enregistré dans WebhookEvent",
     async (type) => {
       expect(await traiterEvenementStripe(evenement(type, { id: "x" }))).toBe("traite");
