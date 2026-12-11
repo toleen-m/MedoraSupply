@@ -217,6 +217,39 @@ async function remettreLignesAuPanierTx(tx: Prisma.TransactionClient, userId: st
   return items.length;
 }
 
+export type ResultatRemisePanier = { ok: true } | { ok: false; message: string };
+
+/**
+ * Bouton « Remettre les articles dans le panier » d'une commande qui ne peut plus être payée : annulée, ou encore
+ * PENDING mais dont la réservation est finie (RM-21). Le client repasse ensuite la commande depuis son panier.
+ * Commande filtrée par userId (RM-14). Rien n'est changé dans la commande elle-même.
+ */
+export async function remettreCommandeAuPanier(
+  userId: string,
+  orderId: string,
+  maintenant: Date = new Date(),
+): Promise<ResultatRemisePanier> {
+  return prisma.$transaction(
+    async (tx) => {
+      const commande = await tx.order.findFirst({
+        where: { id: orderId, userId },
+        select: { status: true, reservedUntil: true },
+      });
+      if (!commande) return { ok: false, message: "Commande introuvable." };
+
+      const expiree = commande.status === "PENDING" && (!commande.reservedUntil || commande.reservedUntil <= maintenant);
+      if (commande.status !== "CANCELED" && !expiree) {
+        return { ok: false, message: "Seule une commande annulée ou expirée peut être remise dans le panier." };
+      }
+
+      const nbRemis = await remettreLignesAuPanierTx(tx, userId, orderId);
+      if (nbRemis === 0) return { ok: false, message: "Aucun produit de cette commande n'est encore disponible." };
+      return { ok: true };
+    },
+    { timeout: 10_000 },
+  );
+}
+
 /**
  * Annule les commandes PENDING dont la réservation est finie et qui n'ont jamais eu de session Stripe (RM-21).
  * Celles qui ont une session sont annulées par le webhook checkout.session.expired. Une transaction par commande :

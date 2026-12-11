@@ -22,6 +22,7 @@ import {
   listerCommandes,
   lireCommande,
   preparerCommande,
+  remettreCommandeAuPanier,
   trouverCommandeParSession,
 } from "./commande";
 
@@ -174,7 +175,7 @@ describe("compenserEchecPaiement (B1)", () => {
     db.order.updateMany.mockResolvedValue({ count: 1 });
     db.orderItem.findMany
       .mockResolvedValueOnce([{ productId: "p_gants", quantite: 3 }, { productId: null, quantite: 1 }]) // stock
-      .mockResolvedValueOnce([{ productId: "p_gants", quantite: 3 }]); // panier (productId non null)
+      .mockResolvedValueOnce([{ productId: "p_gants", quantite: 3 }]); // panier (produits actifs seulement)
     db.panier.upsert.mockResolvedValue({ id: "panier_1" });
 
     expect(await compenserEchecPaiement("u1", "c1")).toBe(true);
@@ -202,6 +203,78 @@ describe("compenserEchecPaiement (B1)", () => {
     expect(db.product.update).not.toHaveBeenCalled();
     expect(db.panier.upsert).not.toHaveBeenCalled();
     expect(db.panierItem.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe("remettreCommandeAuPanier", () => {
+  const maintenant = new Date("2026-12-11T15:00:00Z");
+  const passee = new Date("2026-12-11T14:00:00Z");
+  const future = new Date("2026-12-11T15:20:00Z");
+
+  beforeEach(() => {
+    db.panier.upsert.mockResolvedValue({ id: "panier_1" });
+    db.orderItem.findMany.mockResolvedValue([
+      { productId: "p_gants", quantite: 2 },
+      { productId: "p_masques", quantite: 1 },
+    ]);
+  });
+
+  it("commande annulée -> mêmes produits et quantités remis dans le panier, produits actifs seulement (RM-22)", async () => {
+    db.order.findFirst.mockResolvedValue({ status: "CANCELED", reservedUntil: passee });
+
+    expect(await remettreCommandeAuPanier("u1", "c1", maintenant)).toEqual({ ok: true });
+
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+    expect(db.order.findFirst).toHaveBeenCalledWith({
+      where: { id: "c1", userId: "u1" }, // RM-14
+      select: { status: true, reservedUntil: true },
+    });
+    expect(db.orderItem.findMany).toHaveBeenCalledWith({
+      where: { orderId: "c1", product: { is: { isActive: true } } },
+      select: { productId: true, quantite: true },
+    });
+    expect(db.panierItem.upsert).toHaveBeenCalledTimes(2);
+    expect(db.panierItem.upsert).toHaveBeenCalledWith({
+      where: { panierId_productId: { panierId: "panier_1", productId: "p_gants" } },
+      create: { panierId: "panier_1", productId: "p_gants", quantite: 2 },
+      update: {}, // déjà dans le panier : la quantité choisie par le client est gardée
+    });
+  });
+
+  it("PENDING dont la réservation est finie -> remise acceptée", async () => {
+    db.order.findFirst.mockResolvedValue({ status: "PENDING", reservedUntil: passee });
+    expect(await remettreCommandeAuPanier("u1", "c1", maintenant)).toEqual({ ok: true });
+  });
+
+  it("PENDING encore réservée ou PAID -> refusé, panier inchangé", async () => {
+    for (const commande of [
+      { status: "PENDING", reservedUntil: future },
+      { status: "PAID", reservedUntil: passee },
+    ]) {
+      db.order.findFirst.mockResolvedValue(commande);
+      expect(await remettreCommandeAuPanier("u1", "c1", maintenant)).toEqual({
+        ok: false,
+        message: "Seule une commande annulée ou expirée peut être remise dans le panier.",
+      });
+    }
+    expect(db.panierItem.upsert).not.toHaveBeenCalled();
+  });
+
+  it("commande d'un autre client ou introuvable -> refusé", async () => {
+    db.order.findFirst.mockResolvedValue(null);
+    expect(await remettreCommandeAuPanier("u2", "c1", maintenant)).toEqual({ ok: false, message: "Commande introuvable." });
+    expect(db.panierItem.upsert).not.toHaveBeenCalled();
+  });
+
+  it("plus aucun produit actif -> message, panier inchangé", async () => {
+    db.order.findFirst.mockResolvedValue({ status: "CANCELED", reservedUntil: passee });
+    db.orderItem.findMany.mockResolvedValue([]);
+
+    expect(await remettreCommandeAuPanier("u1", "c1", maintenant)).toEqual({
+      ok: false,
+      message: "Aucun produit de cette commande n'est encore disponible.",
+    });
+    expect(db.panier.upsert).not.toHaveBeenCalled();
   });
 });
 
