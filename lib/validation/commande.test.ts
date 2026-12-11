@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { commandeIdSchema, retourStripeParamsSchema } from "./commande";
+import {
+  commandeIdSchema,
+  retourAnnuleParamsSchema,
+  retourStripeParamsSchema,
+  retourSuccesParamsSchema,
+} from "./commande";
 
 describe("commandeIdSchema", () => {
   it("identifiant normal -> accepté", () => {
@@ -50,6 +55,36 @@ describe("retourStripeParamsSchema", () => {
       const r = retourStripeParamsSchema.safeParse({ session_id: valeur });
       expect(r.success).toBe(true);
       expect(r.data?.session_id).toBeUndefined();
+    }
+  });
+});
+
+describe("retourSuccesParamsSchema (page /paiement/succes, B2)", () => {
+  it("session_id Stripe valide -> accepté", () => {
+    const r = retourSuccesParamsSchema.safeParse({ session_id: "cs_test_a1B2c3" });
+    expect(r.success).toBe(true);
+    expect(r.data?.session_id).toBe("cs_test_a1B2c3");
+  });
+
+  it("absent, vide, mal formé, non texte ou tableau -> refusé (la page affiche « Paiement introuvable »)", () => {
+    for (const valeur of [undefined, "", "abc", "cs_", "cs_test_1<script>", "{CHECKOUT_SESSION_ID}", 42, ["cs_1", "cs_2"]]) {
+      expect(retourSuccesParamsSchema.safeParse({ session_id: valeur }).success).toBe(false);
+    }
+  });
+
+  it("trop long -> refusé", () => {
+    expect(retourSuccesParamsSchema.safeParse({ session_id: `cs_${"a".repeat(300)}` }).success).toBe(false);
+  });
+});
+
+describe("retourAnnuleParamsSchema (page /paiement/annule, B2)", () => {
+  it("identifiant de commande -> accepté", () => {
+    expect(retourAnnuleParamsSchema.safeParse({ commande: "cmd_123" }).data?.commande).toBe("cmd_123");
+  });
+
+  it("absent, vide ou tableau -> refusé (page « introuvable »)", () => {
+    for (const valeur of [undefined, "", "   ", ["a", "b"]]) {
+      expect(retourAnnuleParamsSchema.safeParse({ commande: valeur }).success).toBe(false);
     }
   });
 });
