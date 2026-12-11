@@ -94,7 +94,7 @@ export async function demarrerPaiement(
   if (!commande.reservedUntil || commande.reservedUntil <= maintenant) {
     return {
       ok: false,
-      message: "La réservation de cette commande a expiré. Veuillez repasser votre commande depuis le panier.",
+      message: "La réservation de cette commande a expiré. Remettez ses articles dans votre panier pour la repasser.",
     };
   }
 
