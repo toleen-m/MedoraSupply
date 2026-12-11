@@ -108,7 +108,7 @@ Toutes les données du seed sont fictives (`@example.ca`).
 
 ## Scénario de démonstration
 
-1. Ouvrir http://localhost:3000 **sans être connecté** : le catalogue s'affiche (produits de la base, prix, disponibilité). Le **Stéthoscope** est indiqué indisponible (stock 0).
+1. Ouvrir http://localhost:3000 **sans être connecté** : le catalogue s'affiche (produits de la base, prix **avant taxes et taxes incluses**, disponibilité). La fiche d'un produit détaille aussi la TPS et la TVQ (ex. Gants médicaux : 12,99 $ avant taxes, 14,94 $ taxes incluses). Le **Stéthoscope** est indiqué indisponible (stock 0).
 2. Rechercher « gants » : seuls les produits correspondants restent ; une recherche sans résultat affiche un message.
 3. Ouvrir **Gants médicaux**, choisir une quantité de 2, cliquer sur « Ajouter au panier » : on est invité à se connecter (RM-01). Se connecter avec `unaiza+clerk_test@example.ca` (code `424242`).
 4. Ajouter 2 boîtes de gants au panier. Ouvrir **Thermomètre numérique** (stock 5) : ajouter 3 thermomètres, puis encore 3. Le serveur refuse le 2e ajout (total 6 > stock) avec « Stock insuffisant : il reste 5 unités disponibles… » (le champ limite aussi la saisie, mais la vraie vérification est sur le serveur).
