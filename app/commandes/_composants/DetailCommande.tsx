@@ -10,6 +10,7 @@ import { choisirEtatPaiement, type EtatPaiement } from "@/lib/services/etat-paie
 import { formaterDate, formaterHeure, formaterMontant } from "@/lib/services/format";
 import { ActualiserCommande } from "./ActualiserCommande";
 import { BoutonPayer } from "./BoutonPayer";
+import { BoutonRemettrePanier } from "./BoutonRemettrePanier";
 
 type Proprietes = {
   commande: CommandeDetail;
@@ -109,6 +110,7 @@ function EtatCommande({ orderId, etat, libelleMontant }: ProprietesEtat) {
       {/* Le serveur revérifie tout au clic (propriétaire, statut, réservation) : ce bouton n'est qu'un raccourci. */}
       {etat.peutPayer && <BoutonPayer orderId={orderId} libelleMontant={libelleMontant} />}
       {etat.peutActualiser && <ActualiserCommande />}
+      {etat.peutRemettreAuPanier && <BoutonRemettrePanier orderId={orderId} />}
     </div>
   );
 }
