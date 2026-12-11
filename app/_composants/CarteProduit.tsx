@@ -1,8 +1,8 @@
-// Carte d'un produit dans le catalogue (US-01) : nom, format de vente, prix, disponibilité.
+// Carte d'un produit dans le catalogue (US-01) : nom, format de vente, prix avant et après taxes (A5), disponibilité.
 
 import Link from "next/link";
 import type { ProduitCatalogue } from "@/lib/services/catalogue";
-import { formaterMontant, LIBELLES_CATEGORIE } from "@/lib/services/format";
+import { LIBELLES_CATEGORIE, libellesPrix } from "@/lib/services/format";
 
 type Props = {
   produit: ProduitCatalogue;
@@ -10,6 +10,7 @@ type Props = {
 
 export function CarteProduit({ produit }: Props) {
   const indisponible = produit.stock === 0;
+  const prix = libellesPrix(produit.priceCents); // calculé sur le serveur, à partir du prix de la base
 
   return (
     <Link
@@ -24,8 +25,14 @@ export function CarteProduit({ produit }: Props) {
       <h2 className="font-semibold">{produit.name}</h2>
       <p className="text-sm text-zinc-600">{produit.saleFormat}</p>
 
-      <div className="mt-auto flex items-center justify-between pt-4">
-        <span className="text-lg font-semibold">{formaterMontant(produit.priceCents)}</span>
+      <div className="mt-auto flex items-end justify-between gap-2 pt-4">
+        <p className="flex flex-col">
+          <span>
+            <span className="text-lg font-semibold">{prix.avantTaxes}</span>
+            <span className="text-sm text-zinc-600"> avant taxes</span>
+          </span>
+          <span className="text-sm text-zinc-700">{prix.taxesIncluses} taxes incluses</span>
+        </p>
         {/* Écrit en toutes lettres : la couleur seule ne suffit pas (US-01 critère 2, ENF-10). */}
         {indisponible && (
           <span className="rounded-full bg-zinc-200 px-2 py-1 text-xs font-medium text-zinc-800">Indisponible</span>

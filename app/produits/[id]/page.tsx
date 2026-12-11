@@ -8,7 +8,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Show, SignInButton } from "@clerk/nextjs";
 import { obtenirProduit } from "@/lib/services/catalogue";
-import { formaterMontant, LIBELLES_CATEGORIE } from "@/lib/services/format";
+import { LIBELLES_CATEGORIE, libellesPrix } from "@/lib/services/format";
 import { produitIdSchema } from "@/lib/validation/catalogue";
 import { FormulaireAjoutPanier } from "@/app/_composants/FormulaireAjoutPanier";
 
@@ -41,6 +41,7 @@ async function DetailProduit({ params }: Pick<PageProps<"/produits/[id]">, "para
   if (!produit) notFound();
 
   const disponible = produit.stock > 0;
+  const prix = libellesPrix(produit.priceCents); // calculé sur le serveur, à partir du prix de la base (RM-08)
 
   return (
     <article className="grid gap-8 md:grid-cols-2">
@@ -55,11 +56,23 @@ async function DetailProduit({ params }: Pick<PageProps<"/produits/[id]">, "para
           <h1 className="text-2xl font-semibold">{produit.name}</h1>
         </div>
 
-        {/* US-05 critère 1 : prix unitaire et format de vente. */}
-        <p>
-          <span className="text-2xl font-semibold">{formaterMontant(produit.priceCents)}</span>
-          <span className="text-zinc-600"> / {produit.saleFormat}</span>
-        </p>
+        {/* US-05 critère 1 : prix unitaire et format de vente. A5 : prix avant et après taxes (TPS et TVQ séparées). */}
+        <div>
+          <p>
+            <span className="text-2xl font-semibold">{prix.avantTaxes}</span>
+            <span className="text-zinc-600"> avant taxes / {produit.saleFormat}</span>
+          </p>
+          <p className="text-zinc-700">
+            <span className="font-medium">{prix.taxesIncluses} taxes incluses</span>
+            <span className="text-sm text-zinc-600">
+              {" "}
+              (TPS 5 % : {prix.tps} · TVQ 9,975 % : {prix.tvq})
+            </span>
+          </p>
+          <p className="text-xs text-zinc-600">
+            Pour une unité. Dans le panier, les taxes sont calculées sur le sous-total de la commande.
+          </p>
+        </div>
 
         {/* Écrit en toutes lettres : la couleur seule ne suffit pas (ENF-10). */}
         <p className={disponible ? "font-medium text-teal-800" : "font-medium text-zinc-800"}>
