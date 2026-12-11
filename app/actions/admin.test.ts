@@ -4,14 +4,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const db = vi.hoisted(() => ({ order: { findUnique: vi.fn() } }));
 const sessions = vi.hoisted(() => ({ retrieve: vi.fn(), expire: vi.fn() }));
 const annulerCommande = vi.hoisted(() => vi.fn());
+const creerProduit = vi.hoisted(() => vi.fn());
+// redirect() de Next.js lance une exception : on l'imite pour vérifier qu'elle n'est pas attrapée par l'action.
+const redirect = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/acces", () => ({ exigerAdmin: vi.fn().mockResolvedValue({ id: "admin_1", role: "ADMIN" }) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/lib/stripe", () => ({ stripe: () => ({ checkout: { sessions } }) }));
 vi.mock("@/lib/services/commande", () => ({ annulerCommande }));
+vi.mock("@/lib/services/admin-produits", () => ({ creerProduit }));
+vi.mock("next/navigation", () => ({ redirect }));
 
-import { annulerCommandeAdminAction } from "./admin";
+import { revalidatePath } from "next/cache";
+import { exigerAdmin } from "@/lib/acces";
+import { ajouterProduitAction, annulerCommandeAdminAction } from "./admin";
 
 function formulaire(orderId = "commande_1") {
   const formData = new FormData();
@@ -124,5 +131,79 @@ describe("annulerCommandeAdminAction", () => {
     });
 
     expect(db.order.findUnique).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("ajouterProduitAction", () => {
+  const champs = {
+    name: "Gants nitrile",
+    description: "Boîte de 100 gants médicaux en nitrile.",
+    category: "PROTECTION",
+    prix: "12,99",
+    saleFormat: "Boîte de 100 gants",
+    stock: "50",
+    imageUrl: "",
+  };
+
+  function formulaireProduit(valeurs: Record<string, string> = champs) {
+    const formData = new FormData();
+    for (const [cle, valeur] of Object.entries(valeurs)) formData.set(cle, valeur);
+    return formData;
+  }
+
+  beforeEach(() => {
+    redirect.mockImplementation((url: string) => {
+      throw new Error(`NEXT_REDIRECT ${url}`);
+    });
+  });
+
+  it("valide -> produit créé en cents, accueil rafraîchi, redirection vers la fiche", async () => {
+    creerProduit.mockResolvedValue("nouveau_1");
+
+    await expect(ajouterProduitAction(null, formulaireProduit())).rejects.toThrow("NEXT_REDIRECT /produits/nouveau_1");
+
+    expect(exigerAdmin).toHaveBeenCalledOnce();
+    expect(creerProduit).toHaveBeenCalledWith({
+      name: "Gants nitrile",
+      description: "Boîte de 100 gants médicaux en nitrile.",
+      category: "PROTECTION",
+      priceCents: 1299,
+      saleFormat: "Boîte de 100 gants",
+      stock: 50,
+      imageUrl: null,
+    });
+    expect(revalidatePath).toHaveBeenCalledWith("/");
+  });
+
+  it("champs invalides -> un message par champ, valeurs saisies renvoyées, rien n'est créé", async () => {
+    const etat = await ajouterProduitAction(null, formulaireProduit({ ...champs, prix: "douze", stock: "-1" }));
+
+    expect(etat?.erreurs).toHaveProperty("prix");
+    expect(etat?.erreurs).toHaveProperty("stock");
+    expect(etat?.erreurs).not.toHaveProperty("name");
+    expect(etat?.valeurs).toMatchObject({ prix: "douze", stock: "-1", name: "Gants nitrile" });
+    expect(creerProduit).not.toHaveBeenCalled();
+  });
+
+  it("champ inattendu (isActive) -> refusé avec un message général", async () => {
+    const etat = await ajouterProduitAction(null, formulaireProduit({ ...champs, isActive: "false" }));
+    expect(etat?.message).toBe("Champ inattendu dans le formulaire.");
+    expect(creerProduit).not.toHaveBeenCalled();
+  });
+
+  it("erreur de la base -> message générique, pas de redirection", async () => {
+    creerProduit.mockRejectedValue(new Error("base indisponible"));
+
+    const etat = await ajouterProduitAction(null, formulaireProduit());
+
+    expect(etat?.message).toBe("Une erreur est survenue. Veuillez réessayer.");
+    expect(redirect).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("non admin -> exigerAdmin interrompt avant toute validation ou écriture", async () => {
+    vi.mocked(exigerAdmin).mockRejectedValue(new Error("NEXT_NOT_FOUND"));
+    await expect(ajouterProduitAction(null, formulaireProduit())).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(creerProduit).not.toHaveBeenCalled();
   });
 });
