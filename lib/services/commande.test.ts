@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Imitation : Prisma est remplacé ; $transaction exécute simplement la fonction avec la même imitation.
 const db = vi.hoisted(() => ({
   $transaction: vi.fn(),
-  panierItem: { findMany: vi.fn(), deleteMany: vi.fn() },
+  panier: { upsert: vi.fn() },
+  panierItem: { findMany: vi.fn(), deleteMany: vi.fn(), upsert: vi.fn() },
   product: { updateMany: vi.fn(), update: vi.fn() },
   order: { create: vi.fn(), updateMany: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
   orderItem: { findMany: vi.fn() },
@@ -15,6 +16,7 @@ import {
   annulerCommande,
   annulerCommandesExpirees,
   annulerCommandeTx,
+  compenserEchecPaiement,
   creerCommande,
   DUREE_RESERVATION_MS,
   listerCommandes,
@@ -163,6 +165,42 @@ describe("annulerCommandeTx", () => {
     expect(await annulerCommandeTx(db as never, "c1")).toBe(true);
     expect(db.$transaction).not.toHaveBeenCalled();
     expect(db.product.update).toHaveBeenCalledWith({ where: { id: "p_gants" }, data: { stock: { increment: 2 } } });
+  });
+});
+
+describe("compenserEchecPaiement (B1)", () => {
+  it("défait la commande dans une transaction : CANCELED, stock rendu, panier remis", async () => {
+    db.order.updateMany.mockResolvedValue({ count: 1 });
+    db.orderItem.findMany
+      .mockResolvedValueOnce([{ productId: "p_gants", quantite: 3 }, { productId: null, quantite: 1 }]) // stock
+      .mockResolvedValueOnce([{ productId: "p_gants", quantite: 3 }]); // panier (productId non null)
+    db.panier.upsert.mockResolvedValue({ id: "panier_1" });
+
+    expect(await compenserEchecPaiement("u1", "c1")).toBe(true);
+
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+    // Conditions dans la requête : ce client, encore PENDING, sans session Stripe enregistrée.
+    expect(db.order.updateMany).toHaveBeenCalledWith({
+      where: { userId: "u1", stripeSessionId: null, id: "c1", status: "PENDING" },
+      data: { status: "CANCELED" },
+    });
+    expect(db.product.update).toHaveBeenCalledWith({ where: { id: "p_gants" }, data: { stock: { increment: 3 } } });
+    expect(db.panier.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: "u1" }, create: { userId: "u1" } }));
+    expect(db.panierItem.upsert).toHaveBeenCalledTimes(1);
+    expect(db.panierItem.upsert).toHaveBeenCalledWith({
+      where: { panierId_productId: { panierId: "panier_1", productId: "p_gants" } },
+      create: { panierId: "panier_1", productId: "p_gants", quantite: 3 },
+      update: {}, // produit remis par le client entre-temps : sa quantité est gardée
+    });
+  });
+
+  it("commande déjà avec session, payée, annulée ou d'un autre client (count 0) -> rien n'est défait", async () => {
+    db.order.updateMany.mockResolvedValue({ count: 0 });
+
+    expect(await compenserEchecPaiement("u1", "c1")).toBe(false);
+    expect(db.product.update).not.toHaveBeenCalled();
+    expect(db.panier.upsert).not.toHaveBeenCalled();
+    expect(db.panierItem.upsert).not.toHaveBeenCalled();
   });
 });
 
