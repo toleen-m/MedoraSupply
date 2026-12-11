@@ -111,7 +111,7 @@ export async function demarrerPaiement(
   // 2. Nouvelle session. Les montants viennent de la commande enregistrée, jamais du navigateur (RM-08).
   const finSession = new Date(maintenant.getTime() + DUREE_SESSION_STRIPE_MS);
   const expiresAt = Math.floor(finSession.getTime() / 1000); // en secondes pour Stripe
-  const adresseCommande = `${envBase().NEXT_PUBLIC_APP_URL.replace(/\/+$/, "")}/commandes/${commande.id}`;
+  const adresseSite = envBase().NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
 
   const session = await stripe().checkout.sessions.create(
     {
@@ -122,8 +122,9 @@ export async function demarrerPaiement(
       client_reference_id: commande.id,
       metadata: { orderId: commande.id },
       payment_intent_data: { metadata: { orderId: commande.id } },
-      success_url: `${adresseCommande}?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${adresseCommande}?paiement=annule`,
+      // Pages de retour (B2) : Stripe remplace {CHECKOUT_SESSION_ID} par l'identifiant de la session.
+      success_url: `${adresseSite}/paiement/succes?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${adresseSite}/paiement/annule?commande=${encodeURIComponent(commande.id)}`,
       expires_at: expiresAt,
     },
     // Clé d'idempotence liée à la commande (B1), jamais aléatoire. Stripe exige les MÊMES paramètres pour une

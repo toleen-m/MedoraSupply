@@ -100,8 +100,8 @@ describe("demarrerPaiement", () => {
       metadata: { orderId: "commande_1" },
       payment_intent_data: { metadata: { orderId: "commande_1" } },
       // Barre oblique finale de NEXT_PUBLIC_APP_URL retirée.
-      success_url: "http://localhost:3000/commandes/commande_1?session_id={CHECKOUT_SESSION_ID}",
-      cancel_url: "http://localhost:3000/commandes/commande_1?paiement=annule",
+      success_url: "http://localhost:3000/paiement/succes?session_id={CHECKOUT_SESSION_ID}",
+      cancel_url: "http://localhost:3000/paiement/annule?commande=commande_1",
       expires_at: Math.floor((maintenant.getTime() + DUREE_SESSION_STRIPE_MS) / 1000),
     });
     expect(parametres.line_items).toHaveLength(4);
