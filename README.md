@@ -221,7 +221,9 @@ Mode test seulement. Route du webhook : **`POST /api/webhooks/stripe`** ([`app/a
    - `redirect()` est appelé en dehors du `try/catch`.
 3. **Compensation** : si la session ne peut pas être créée (Stripe indisponible), la commande passe à `CANCELED`, le stock est rendu et le panier est remis, **dans une transaction** ; le client voit un message et peut réessayer.
 4. Stripe envoie un **webhook signé**. La commande passe à `PAID` **uniquement** là (RM-11).
-5. Le client revient sur `/commandes/{id}` : la page lit le statut dans la base et ne marque jamais rien comme payé. Elle affiche « Paiement en cours de vérification » tant que le webhook n'est pas arrivé, puis « Paiement confirmé ».
+5. Pages de retour ([`app/paiement/`](app/paiement/)) :
+   - **`/paiement/succes?session_id=cs_…`** : `session_id` est validé avec Zod, la commande est retrouvée **par `stripeSessionId`** (pour le client connecté seulement) et son état est lu dans la base. La page ne marque jamais rien comme payé : « Paiement en cours de vérification » (bouton Actualiser) tant que le webhook n'est pas arrivé, puis « Paiement confirmé ». Un `session_id` absent, mal formé ou inconnu affiche « Paiement introuvable » ;
+   - **`/paiement/annule?commande=<id>`** : le paramètre est validé ; la page explique que la commande n'est pas payée et donne **l'heure limite de la réservation, à l'heure de Montréal** (`timeZone: "America/Toronto"`), avec le bouton « Payer » pour reprendre.
 
 ### Webhook
 
@@ -283,9 +285,9 @@ Cartes de test publiques de Stripe (date d'expiration future, CVC et code postal
 
 | Cas | Comment | Résultat attendu |
 |---|---|---|
-| **Paiement réussi** | Payer avec `4242 4242 4242 4242` | Retour sur la commande : « Paiement en cours de vérification », puis « Paiement confirmé » ; commande `PAID` (aussi dans `/admin/commandes`) ; `stripe listen` affiche `checkout.session.completed --> [200]` |
+| **Paiement réussi** | Payer avec `4242 4242 4242 4242` | Retour sur `/paiement/succes` : « Paiement en cours de vérification », puis « Paiement confirmé » (bouton Actualiser) ; commande `PAID` (aussi dans `/admin/commandes`) ; `stripe listen` affiche `checkout.session.completed --> [200]` |
 | **Paiement refusé** | Payer avec `4000 0000 0000 9995` (fonds insuffisants) | Stripe affiche le refus et on peut réessayer sur la même page ; `Payment` → `FAILED`, la commande reste `PENDING` (jamais payée) |
-| **Abandon** | Sur la page Stripe, cliquer sur la flèche de retour (« ← ») | Retour sur la commande avec « Paiement non terminé » et le bouton « Payer » ; la commande reste `PENDING` tant que la réservation est active |
+| **Abandon** | Sur la page Stripe, cliquer sur la flèche de retour (« ← ») | Retour sur `/paiement/annule` : « Paiement non terminé », l'heure limite de la réservation (heure de Montréal) et le bouton « Payer » ; la commande reste `PENDING` tant que la réservation est active |
 | **Expiration** | `npm run expirer:session -- <idCommande>` (l'id est dans l'adresse `/commandes/<id>`) | `stripe listen` affiche `checkout.session.expired --> [200]` ; la commande passe à `CANCELED` et son stock est rendu |
 | **Événement en double** | `stripe events resend evt_…` (un identifiant affiché par `stripe listen`) | `stripe listen` affiche `[200]` ; le serveur répond `"resultat":"deja-traite"` et rien ne change (statut, stock) |
 
