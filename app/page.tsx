@@ -11,8 +11,21 @@ import { SqueletteCatalogue } from "./_composants/SqueletteCatalogue";
 
 export default function PageCatalogue({ searchParams }: PageProps<"/">) {
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
-      <h1 className="mb-6 text-2xl font-semibold">Catalogue des fournitures médicales</h1>
+    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14">
+      <section className="mb-9">
+        <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-teal-700">
+          MedoraSupply · Fournitures médicales
+        </p>
+
+        <h1 className="text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl">
+          Catalogue des fournitures médicales
+        </h1>
+
+        <p className="mt-3 max-w-2xl text-base leading-relaxed text-zinc-600">
+          Découvrez notre sélection de fournitures médicales destinées aux professionnels de la santé.
+        </p>
+      </section>
+
       <Suspense fallback={<SqueletteCatalogue />}>
         <Catalogue searchParams={searchParams} />
       </Suspense>
@@ -21,13 +34,14 @@ export default function PageCatalogue({ searchParams }: PageProps<"/">) {
 }
 
 async function Catalogue({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
-  // Paramètres d'adresse validés avant usage (A3) : une valeur invalide est ignorée, jamais d'erreur 500.
+  // Paramètres d'adresse validés avant usage (A3).
   const recherche = rechercheCatalogueSchema.parse(await searchParams);
 
   return (
     <>
       <BarreRecherche q={recherche.q} categorie={recherche.categorie} />
-      {/* La clé change à chaque recherche : le squelette réapparaît pendant le chargement. */}
+
+      {/* Le squelette réapparaît lorsque les paramètres de recherche changent. */}
       <Suspense key={JSON.stringify(recherche)} fallback={<SqueletteCatalogue />}>
         <GrilleProduits recherche={recherche} />
       </Suspense>

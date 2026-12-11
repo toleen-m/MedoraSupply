@@ -15,8 +15,14 @@ export const metadata = { title: "Ma commande | MedoraSupply" };
 
 export default function PageCommande({ params, searchParams }: PageProps<"/commandes/[id]">) {
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
-      <Suspense fallback={<p className="text-zinc-600">Chargement de la commande…</p>}>
+    <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-10 sm:px-6">
+      <Suspense
+        fallback={
+          <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-zinc-600 shadow-sm">
+            Chargement de la commande…
+          </div>
+        }
+      >
         <Commande params={params} searchParams={searchParams} />
       </Suspense>
     </main>

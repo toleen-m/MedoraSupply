@@ -12,9 +12,17 @@ type Props = {
 
 export function BarreRecherche({ q, categorie }: Props) {
   return (
-    <form method="get" action="/" role="search" className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end">
-      <div className="flex flex-1 flex-col gap-1">
-        <label htmlFor="q" className="text-sm font-medium">
+    <form
+      method="get"
+      action="/"
+      role="search"
+      className="mb-10 flex flex-col gap-5 rounded-2xl border border-teal-100 bg-white p-5 shadow-sm sm:flex-row sm:items-end sm:p-6"
+    >
+      <div className="flex flex-1 flex-col gap-2">
+        <label
+          htmlFor="q"
+          className="text-sm font-semibold text-zinc-700"
+        >
           Rechercher un produit
         </label>
         <input
@@ -24,19 +32,22 @@ export function BarreRecherche({ q, categorie }: Props) {
           defaultValue={q}
           maxLength={100}
           placeholder="Ex. : gants, masques…"
-          className="rounded-md border border-zinc-300 bg-white px-3 py-2"
+          className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 hover:border-teal-300 focus:border-teal-600 focus:bg-white focus:ring-4 focus:ring-teal-100"
         />
       </div>
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor="categorie" className="text-sm font-medium">
+      <div className="flex flex-col gap-2 sm:w-64">
+        <label
+          htmlFor="categorie"
+          className="text-sm font-semibold text-zinc-700"
+        >
           Catégorie
         </label>
         <select
           id="categorie"
           name="categorie"
           defaultValue={categorie ?? ""}
-          className="rounded-md border border-zinc-300 bg-white px-3 py-2"
+          className="w-full rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-900 outline-none transition hover:border-teal-300 focus:border-teal-600 focus:bg-white focus:ring-4 focus:ring-teal-100"
         >
           <option value="">Toutes les catégories</option>
           {Object.entries(LIBELLES_CATEGORIE).map(([valeur, libelle]) => (
@@ -47,7 +58,10 @@ export function BarreRecherche({ q, categorie }: Props) {
         </select>
       </div>
 
-      <button type="submit" className="rounded-md bg-teal-700 px-4 py-2 font-medium text-white hover:bg-teal-800">
+      <button
+        type="submit"
+        className="rounded-xl bg-teal-700 px-6 py-3 text-sm font-semibold text-white shadow-sm transition-all hover:bg-teal-800 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 sm:min-w-36"
+      >
         Rechercher
       </button>
     </form>
