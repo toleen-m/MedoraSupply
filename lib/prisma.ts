@@ -1,3 +1,6 @@
+// Client Prisma unique : lit DATABASE_URL, donc côté serveur seulement.
+import "server-only";
+
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/app/generated/prisma/client";
 import { envBase } from "@/lib/env";
