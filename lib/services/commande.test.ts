@@ -22,6 +22,7 @@ import {
   listerCommandes,
   lireCommande,
   preparerCommande,
+  trouverCommandeParSession,
 } from "./commande";
 
 const gants = { id: "p_gants", name: "Gants médicaux", saleFormat: "Boîte de 100 gants", priceCents: 1299, isActive: true };
@@ -256,6 +257,26 @@ describe("lireCommande", () => {
 
     expect(db.order.findMany.mock.invocationCallOrder[0]).toBeLessThan(db.order.findFirst.mock.invocationCallOrder[0]);
     expect(db.order.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "c1", userId: "user_1" } }));
+  });
+});
+
+describe("trouverCommandeParSession (B2)", () => {
+  it("cherche par la session actuelle OU une session d'une tentative précédente, pour ce client seulement (RM-14)", async () => {
+    db.order.findFirst.mockResolvedValue({ id: "c1" });
+
+    expect(await trouverCommandeParSession("user_1", "cs_test_1")).toBe("c1");
+    expect(db.order.findFirst).toHaveBeenCalledWith({
+      where: {
+        userId: "user_1",
+        OR: [{ stripeSessionId: "cs_test_1" }, { payments: { some: { stripeSessionId: "cs_test_1" } } }],
+      },
+      select: { id: true },
+    });
+  });
+
+  it("session inconnue ou d'un autre client -> null", async () => {
+    db.order.findFirst.mockResolvedValue(null);
+    expect(await trouverCommandeParSession("user_1", "cs_test_autre")).toBeNull();
   });
 });
 

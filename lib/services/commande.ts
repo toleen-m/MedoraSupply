@@ -249,6 +249,22 @@ export async function lireCommande(userId: string, orderId: string) {
 /** Une commande lue par lireCommande (affichée par app/commandes/_composants/DetailCommande.tsx). */
 export type CommandeDetail = NonNullable<Awaited<ReturnType<typeof lireCommandeAvecLignes>>>;
 
+/**
+ * L'identifiant de la commande de cet utilisateur liée à une session Stripe (page /paiement/succes, B2) ; null sinon.
+ * La session actuelle est dans Order.stripeSessionId ; une session plus ancienne (tentative précédente, US-10)
+ * reste dans Payment.stripeSessionId. Filtrée par userId (RM-14) : la session d'un autre client ne donne rien.
+ */
+export async function trouverCommandeParSession(userId: string, sessionId: string): Promise<string | null> {
+  const commande = await prisma.order.findFirst({
+    where: {
+      userId,
+      OR: [{ stripeSessionId: sessionId }, { payments: { some: { stripeSessionId: sessionId } } }],
+    },
+    select: { id: true },
+  });
+  return commande?.id ?? null;
+}
+
 async function lireCommandeAvecLignes(userId: string, orderId: string) {
   await annulerCommandesExpirees();
   return prisma.order.findFirst({
