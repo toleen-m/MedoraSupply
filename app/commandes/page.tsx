@@ -7,7 +7,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { exigerUtilisateur } from "@/lib/acces";
 import { listerCommandes } from "@/lib/services/commande";
-import { formaterDate, formaterMontant, LIBELLES_STATUT_COMMANDE } from "@/lib/services/format";
+import { formaterDate, formaterMontant, LIBELLES_STATUT_COMMANDE, statutAffiche } from "@/lib/services/format";
 
 export const metadata = { title: "Mes commandes | MedoraSupply" };
 
@@ -25,6 +25,7 @@ export default function PageMesCommandes() {
 async function ListeCommandes() {
   const user = await exigerUtilisateur(); // RM-01
   const commandes = await listerCommandes(user.id); // filtrées par userId (RM-14)
+  const maintenant = new Date(); // lu après la session : la page est dynamique
 
   if (commandes.length === 0) {
     return (
@@ -54,7 +55,7 @@ async function ListeCommandes() {
             </div>
             <div className="text-right">
               <p className="font-semibold">{formaterMontant(commande.totalCents)}</p>
-              <p className="text-sm text-zinc-700">{LIBELLES_STATUT_COMMANDE[commande.status]}</p>
+              <p className="text-sm text-zinc-700">{LIBELLES_STATUT_COMMANDE[statutAffiche(commande.status, commande.reservedUntil, maintenant)]}</p>
             </div>
           </Link>
         </li>

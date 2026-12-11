@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Imitation : Prisma est remplacé ; $transaction exécute simplement la fonction avec la même imitation.
 const db = vi.hoisted(() => ({
   $transaction: vi.fn(),
-  panierItem: { findMany: vi.fn(), deleteMany: vi.fn() },
+  panier: { upsert: vi.fn() },
+  panierItem: { findMany: vi.fn(), deleteMany: vi.fn(), upsert: vi.fn() },
   product: { updateMany: vi.fn(), update: vi.fn() },
   order: { create: vi.fn(), updateMany: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
   orderItem: { findMany: vi.fn() },
@@ -15,11 +16,14 @@ import {
   annulerCommande,
   annulerCommandesExpirees,
   annulerCommandeTx,
+  compenserEchecPaiement,
   creerCommande,
   DUREE_RESERVATION_MS,
   listerCommandes,
   lireCommande,
   preparerCommande,
+  remettreCommandeAuPanier,
+  trouverCommandeParSession,
 } from "./commande";
 
 const gants = { id: "p_gants", name: "Gants médicaux", saleFormat: "Boîte de 100 gants", priceCents: 1299, isActive: true };
@@ -166,6 +170,114 @@ describe("annulerCommandeTx", () => {
   });
 });
 
+describe("compenserEchecPaiement (B1)", () => {
+  it("défait la commande dans une transaction : CANCELED, stock rendu, panier remis", async () => {
+    db.order.updateMany.mockResolvedValue({ count: 1 });
+    db.orderItem.findMany
+      .mockResolvedValueOnce([{ productId: "p_gants", quantite: 3 }, { productId: null, quantite: 1 }]) // stock
+      .mockResolvedValueOnce([{ productId: "p_gants", quantite: 3 }]); // panier (produits actifs seulement)
+    db.panier.upsert.mockResolvedValue({ id: "panier_1" });
+
+    expect(await compenserEchecPaiement("u1", "c1")).toBe(true);
+
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+    // Conditions dans la requête : ce client, encore PENDING, sans session Stripe enregistrée.
+    expect(db.order.updateMany).toHaveBeenCalledWith({
+      where: { userId: "u1", stripeSessionId: null, id: "c1", status: "PENDING" },
+      data: { status: "CANCELED" },
+    });
+    expect(db.product.update).toHaveBeenCalledWith({ where: { id: "p_gants" }, data: { stock: { increment: 3 } } });
+    expect(db.panier.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: "u1" }, create: { userId: "u1" } }));
+    expect(db.panierItem.upsert).toHaveBeenCalledTimes(1);
+    expect(db.panierItem.upsert).toHaveBeenCalledWith({
+      where: { panierId_productId: { panierId: "panier_1", productId: "p_gants" } },
+      create: { panierId: "panier_1", productId: "p_gants", quantite: 3 },
+      update: {}, // produit remis par le client entre-temps : sa quantité est gardée
+    });
+  });
+
+  it("commande déjà avec session, payée, annulée ou d'un autre client (count 0) -> rien n'est défait", async () => {
+    db.order.updateMany.mockResolvedValue({ count: 0 });
+
+    expect(await compenserEchecPaiement("u1", "c1")).toBe(false);
+    expect(db.product.update).not.toHaveBeenCalled();
+    expect(db.panier.upsert).not.toHaveBeenCalled();
+    expect(db.panierItem.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe("remettreCommandeAuPanier", () => {
+  const maintenant = new Date("2026-12-11T15:00:00Z");
+  const passee = new Date("2026-12-11T14:00:00Z");
+  const future = new Date("2026-12-11T15:20:00Z");
+
+  beforeEach(() => {
+    db.panier.upsert.mockResolvedValue({ id: "panier_1" });
+    db.orderItem.findMany.mockResolvedValue([
+      { productId: "p_gants", quantite: 2 },
+      { productId: "p_masques", quantite: 1 },
+    ]);
+  });
+
+  it("commande annulée -> mêmes produits et quantités remis dans le panier, produits actifs seulement (RM-22)", async () => {
+    db.order.findFirst.mockResolvedValue({ status: "CANCELED", reservedUntil: passee });
+
+    expect(await remettreCommandeAuPanier("u1", "c1", maintenant)).toEqual({ ok: true });
+
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+    expect(db.order.findFirst).toHaveBeenCalledWith({
+      where: { id: "c1", userId: "u1" }, // RM-14
+      select: { status: true, reservedUntil: true },
+    });
+    expect(db.orderItem.findMany).toHaveBeenCalledWith({
+      where: { orderId: "c1", product: { is: { isActive: true } } },
+      select: { productId: true, quantite: true },
+    });
+    expect(db.panierItem.upsert).toHaveBeenCalledTimes(2);
+    expect(db.panierItem.upsert).toHaveBeenCalledWith({
+      where: { panierId_productId: { panierId: "panier_1", productId: "p_gants" } },
+      create: { panierId: "panier_1", productId: "p_gants", quantite: 2 },
+      update: {}, // déjà dans le panier : la quantité choisie par le client est gardée
+    });
+  });
+
+  it("PENDING dont la réservation est finie -> remise acceptée", async () => {
+    db.order.findFirst.mockResolvedValue({ status: "PENDING", reservedUntil: passee });
+    expect(await remettreCommandeAuPanier("u1", "c1", maintenant)).toEqual({ ok: true });
+  });
+
+  it("PENDING encore réservée ou PAID -> refusé, panier inchangé", async () => {
+    for (const commande of [
+      { status: "PENDING", reservedUntil: future },
+      { status: "PAID", reservedUntil: passee },
+    ]) {
+      db.order.findFirst.mockResolvedValue(commande);
+      expect(await remettreCommandeAuPanier("u1", "c1", maintenant)).toEqual({
+        ok: false,
+        message: "Seule une commande annulée ou expirée peut être remise dans le panier.",
+      });
+    }
+    expect(db.panierItem.upsert).not.toHaveBeenCalled();
+  });
+
+  it("commande d'un autre client ou introuvable -> refusé", async () => {
+    db.order.findFirst.mockResolvedValue(null);
+    expect(await remettreCommandeAuPanier("u2", "c1", maintenant)).toEqual({ ok: false, message: "Commande introuvable." });
+    expect(db.panierItem.upsert).not.toHaveBeenCalled();
+  });
+
+  it("plus aucun produit actif -> message, panier inchangé", async () => {
+    db.order.findFirst.mockResolvedValue({ status: "CANCELED", reservedUntil: passee });
+    db.orderItem.findMany.mockResolvedValue([]);
+
+    expect(await remettreCommandeAuPanier("u1", "c1", maintenant)).toEqual({
+      ok: false,
+      message: "Aucun produit de cette commande n'est encore disponible.",
+    });
+    expect(db.panier.upsert).not.toHaveBeenCalled();
+  });
+});
+
 describe("annulerCommandesExpirees", () => {
   const maintenant = new Date("2026-12-09T15:00:00Z");
 
@@ -221,6 +333,26 @@ describe("lireCommande", () => {
   });
 });
 
+describe("trouverCommandeParSession (B2)", () => {
+  it("cherche par la session actuelle OU une session d'une tentative précédente, pour ce client seulement (RM-14)", async () => {
+    db.order.findFirst.mockResolvedValue({ id: "c1" });
+
+    expect(await trouverCommandeParSession("user_1", "cs_test_1")).toBe("c1");
+    expect(db.order.findFirst).toHaveBeenCalledWith({
+      where: {
+        userId: "user_1",
+        OR: [{ stripeSessionId: "cs_test_1" }, { payments: { some: { stripeSessionId: "cs_test_1" } } }],
+      },
+      select: { id: true },
+    });
+  });
+
+  it("session inconnue ou d'un autre client -> null", async () => {
+    db.order.findFirst.mockResolvedValue(null);
+    expect(await trouverCommandeParSession("user_1", "cs_test_autre")).toBeNull();
+  });
+});
+
 describe("listerCommandes", () => {
   it("annule d'abord les commandes expirées, puis liste celles de l'utilisateur", async () => {
     db.order.findMany.mockResolvedValue([]);
@@ -238,12 +370,19 @@ describe("listerCommandes", () => {
     );
   });
 
-  it("sélectionne seulement id, createdAt, totalCents, status et le nombre de lignes", async () => {
+  it("sélectionne seulement id, createdAt, totalCents, status, reservedUntil et le nombre de lignes", async () => {
     db.order.findMany.mockResolvedValue([]);
     await listerCommandes("user_1");
     expect(db.order.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        select: { id: true, createdAt: true, totalCents: true, status: true, _count: { select: { items: true } } },
+        select: {
+          id: true,
+          createdAt: true,
+          totalCents: true,
+          status: true,
+          reservedUntil: true,
+          _count: { select: { items: true } },
+        },
       }),
     );
   });

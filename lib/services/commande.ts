@@ -136,11 +136,15 @@ export async function creerCommande(userId: string, maintenant: Date = new Date(
  * Retourne false si la commande n'était pas PENDING (déjà annulée, payée...) : rien n'est modifié.
  * Utilisée par le webhook d'expiration de session Stripe, qui l'appelle dans sa propre transaction.
  */
-export async function annulerCommandeTx(tx: Prisma.TransactionClient, orderId: string): Promise<boolean> {
+export async function annulerCommandeTx(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+  conditions: Prisma.OrderWhereInput = {}, // conditions de plus, vérifiées dans la même requête (ex. compensation)
+): Promise<boolean> {
   // Le changement de statut n'a lieu que si la commande est encore PENDING : un 2e appel trouve CANCELED,
   // count vaut 0 et le stock n'est pas rendu deux fois. Une commande PAID garde son stock.
   const { count } = await tx.order.updateMany({
-    where: { id: orderId, status: "PENDING" },
+    where: { ...conditions, id: orderId, status: "PENDING" },
     data: { status: "CANCELED" },
   });
   if (count === 0) return false;
@@ -160,6 +164,90 @@ export async function annulerCommandeTx(tx: Prisma.TransactionClient, orderId: s
 /** Annule une commande PENDING dans sa propre transaction (voir annulerCommandeTx) ; l'appelant vérifie les droits. */
 export async function annulerCommande(orderId: string): Promise<boolean> {
   return prisma.$transaction((tx) => annulerCommandeTx(tx, orderId));
+}
+
+/**
+ * Compensation (B1) : la session Stripe n'a pas pu être créée juste après la commande. On défait la commande,
+ * dans UNE transaction : commande CANCELED, stock rendu (RM-21) et panier remis comme avant, pour que le client
+ * puisse simplement réessayer « Passer la commande ».
+ * Seulement si la commande appartient à ce client, est encore PENDING et n'a AUCUNE session Stripe enregistrée
+ * (vérifié dans la requête d'annulation elle-même) : une commande qui a une session peut être payée, elle n'est
+ * jamais annulée ici. Retourne false si rien n'a été défait.
+ */
+export async function compenserEchecPaiement(userId: string, orderId: string): Promise<boolean> {
+  return prisma.$transaction(
+    async (tx) => {
+      const annulee = await annulerCommandeTx(tx, orderId, { userId, stripeSessionId: null });
+      if (!annulee) return false;
+
+      await remettreLignesAuPanierTx(tx, userId, orderId);
+      return true;
+    },
+    { timeout: 10_000 },
+  );
+}
+
+/**
+ * Remet les produits d'une commande dans le panier du client, dans la transaction de l'appelant : mêmes produits,
+ * mêmes quantités. Seulement le panier : ni prix (RM-08 : relu dans la base à la prochaine commande), ni stock
+ * (revérifié par creerCommande). Un produit supprimé ou désactivé du catalogue est sauté (RM-22). Si le client a déjà
+ * remis un produit dans son panier entre-temps, sa quantité actuelle est gardée. Retourne le nombre de produits remis.
+ */
+async function remettreLignesAuPanierTx(tx: Prisma.TransactionClient, userId: string, orderId: string): Promise<number> {
+  const items = await tx.orderItem.findMany({
+    where: { orderId, product: { is: { isActive: true } } },
+    select: { productId: true, quantite: true },
+  });
+  if (items.length === 0) return 0;
+
+  const panier = await tx.panier.upsert({
+    where: { userId },
+    create: { userId },
+    update: {},
+    select: { id: true },
+  });
+  for (const { productId, quantite } of items) {
+    if (!productId) continue;
+    await tx.panierItem.upsert({
+      where: { panierId_productId: { panierId: panier.id, productId } },
+      create: { panierId: panier.id, productId, quantite },
+      update: {},
+    });
+  }
+  return items.length;
+}
+
+export type ResultatRemisePanier = { ok: true } | { ok: false; message: string };
+
+/**
+ * Bouton « Remettre les articles dans le panier » d'une commande qui ne peut plus être payée : annulée, ou encore
+ * PENDING mais dont la réservation est finie (RM-21). Le client repasse ensuite la commande depuis son panier.
+ * Commande filtrée par userId (RM-14). Rien n'est changé dans la commande elle-même.
+ */
+export async function remettreCommandeAuPanier(
+  userId: string,
+  orderId: string,
+  maintenant: Date = new Date(),
+): Promise<ResultatRemisePanier> {
+  return prisma.$transaction(
+    async (tx) => {
+      const commande = await tx.order.findFirst({
+        where: { id: orderId, userId },
+        select: { status: true, reservedUntil: true },
+      });
+      if (!commande) return { ok: false, message: "Commande introuvable." };
+
+      const expiree = commande.status === "PENDING" && (!commande.reservedUntil || commande.reservedUntil <= maintenant);
+      if (commande.status !== "CANCELED" && !expiree) {
+        return { ok: false, message: "Seule une commande annulée ou expirée peut être remise dans le panier." };
+      }
+
+      const nbRemis = await remettreLignesAuPanierTx(tx, userId, orderId);
+      if (nbRemis === 0) return { ok: false, message: "Aucun produit de cette commande n'est encore disponible." };
+      return { ok: true };
+    },
+    { timeout: 10_000 },
+  );
 }
 
 /**
@@ -192,6 +280,7 @@ export async function listerCommandes(userId: string) {
       createdAt: true,
       totalCents: true,
       status: true,
+      reservedUntil: true, // pour afficher « Annulée » quand la réservation est finie
       _count: { select: { items: true } }, // nombre de lignes de la commande
     },
   });
@@ -199,6 +288,29 @@ export async function listerCommandes(userId: string) {
 
 /** Une commande de cet utilisateur, avec ses lignes ; null si elle n'existe pas ou appartient à un autre client (RM-14). */
 export async function lireCommande(userId: string, orderId: string) {
+  return lireCommandeAvecLignes(userId, orderId);
+}
+
+/** Une commande lue par lireCommande (affichée par app/commandes/_composants/DetailCommande.tsx). */
+export type CommandeDetail = NonNullable<Awaited<ReturnType<typeof lireCommandeAvecLignes>>>;
+
+/**
+ * L'identifiant de la commande de cet utilisateur liée à une session Stripe (page /paiement/succes, B2) ; null sinon.
+ * La session actuelle est dans Order.stripeSessionId ; une session plus ancienne (tentative précédente, US-10)
+ * reste dans Payment.stripeSessionId. Filtrée par userId (RM-14) : la session d'un autre client ne donne rien.
+ */
+export async function trouverCommandeParSession(userId: string, sessionId: string): Promise<string | null> {
+  const commande = await prisma.order.findFirst({
+    where: {
+      userId,
+      OR: [{ stripeSessionId: sessionId }, { payments: { some: { stripeSessionId: sessionId } } }],
+    },
+    select: { id: true },
+  });
+  return commande?.id ?? null;
+}
+
+async function lireCommandeAvecLignes(userId: string, orderId: string) {
   await annulerCommandesExpirees();
   return prisma.order.findFirst({
     where: { id: orderId, userId },

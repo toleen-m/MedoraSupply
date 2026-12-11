@@ -175,7 +175,7 @@ Les prix sont affichés **avant taxes**. La TPS (5 %) et la TVQ (9,975 %) sont c
 | Ajout, modification et retrait de produits dans le panier. | Abonnement |
 | Calcul du sous-total, des taxes applicables et du montant total. | Interface en anglais |
 | Paiement Stripe Checkout (paiement unique) |  |
-| Webhooks, reçus et factures par courriel |  |
+| Webhooks Stripe et confirmation de commande à l'écran | Reçus et factures par courriel (reporté à la version 2, faute de temps) |
 | Demandes et approbation de remboursement |  |
 | Interface responsive, en français | |
 
@@ -426,8 +426,8 @@ Tailles : **S** (petite, moins d'une journée), **M** (moyenne, deux ou trois jo
 **US-09 — Recevoir une confirmation et un reçu après le paiement**
 
 1. **Étant donné** une commande payée et confirmée par un webhook valide, **quand** le système termine le traitement du paiement, **alors** une confirmation de commande est affichée.
-2. **Étant donné** que mon paiement est confirmé, **quand** le service de courriel traite ma commande, **alors** je reçois un reçu contenant le numéro de commande, les produits, les quantités, la TPS, la TVQ et le total payé.
-3. **Étant donné** que le même webhook est reçu plusieurs fois, **quand** le serveur le traite, **alors** un seul traitement de confirmation est effectué et un seul reçu est envoyé.
+2. **Étant donné** que mon paiement est confirmé, **quand** le service de courriel traite ma commande, **alors** je reçois un reçu contenant le numéro de commande, les produits, les quantités, la TPS, la TVQ et le total payé. *(Reporté à la version 2 : en version 1, ces informations sont affichées sur la page de la commande.)*
+3. **Étant donné** que le même webhook est reçu plusieurs fois, **quand** le serveur le traite, **alors** un seul traitement de confirmation est effectué et un seul reçu est envoyé. *(Version 1 : un seul traitement de confirmation ; l'envoi du reçu est reporté à la version 2.)*
 
 **US-10 — Réessayer le paiement si ma transaction échoue**
 
@@ -497,7 +497,7 @@ Tailles : **S** (petite, moins d'une journée), **M** (moyenne, deux ou trois jo
 | RM-20 | Le statut de la commande doit être mis à jour après la confirmation du remboursement. | Gestion des statuts Order et Refund |
 | RM-21 | Le stock est réservé (retiré du stock disponible) à la création de la commande `PENDING`, pour une durée de 30 minutes (`Order.reservedUntil`). À la création de la session Stripe Checkout, la réservation est alignée sur la fin de la session : 31 minutes (minimum de 30 minutes exigé par Stripe, plus une marge de chargement). Si la commande est annulée ou si la session de paiement expire, le stock réservé est rendu une seule fois. Une commande `PAID` garde son stock. | Transaction Prisma (`updateMany` avec condition sur le stock) |
 | RM-22 | Un produit supprimé ou désactivé ne peut plus être ajouté à une nouvelle commande. Les anciennes commandes doivent conserver les informations du produit acheté. | Gestion du catalogue et conservation des commandes |
-| RM-23 | Un client doit recevoir une confirmation par courriel après la confirmation de sa commande. | Service de courriel |
+| RM-23 | Un client doit recevoir une confirmation par courriel après la confirmation de sa commande. *(Reporté à la version 2 ; en version 1, la confirmation est affichée à l'écran.)* | Service de courriel (version 2) |
 | RM-24 | Les données complètes des cartes bancaires ne doivent jamais être enregistrées dans la base de données MedoraSupply. | Stripe Checkout |
 | RM-25 | Le sous-total d'une commande ne peut pas dépasser 1 000 000 $ (100 000 000 cents). | Validation côté serveur (`lib/taxes.ts`) |
 | RM-26 | La quantité d'une ligne de panier est un nombre entier entre 1 et 99, et ne dépasse jamais le stock disponible. | Validation serveur (Zod) et vérification du stock |

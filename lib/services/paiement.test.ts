@@ -12,7 +12,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/lib/stripe", () => ({ stripe: () => ({ checkout: { sessions } }) }));
 vi.mock("@/lib/env", () => ({ envBase: () => ({ NEXT_PUBLIC_APP_URL: "http://localhost:3000/" }) }));
 
-import { construireLignesStripe, demarrerPaiement, DUREE_SESSION_STRIPE_MS } from "./paiement";
+import { cleIdempotenceSession, construireLignesStripe, demarrerPaiement, DUREE_SESSION_STRIPE_MS } from "./paiement";
 
 const maintenant = new Date("2026-12-09T15:00:00Z");
 
@@ -100,11 +100,33 @@ describe("demarrerPaiement", () => {
       metadata: { orderId: "commande_1" },
       payment_intent_data: { metadata: { orderId: "commande_1" } },
       // Barre oblique finale de NEXT_PUBLIC_APP_URL retirée.
-      success_url: "http://localhost:3000/commandes/commande_1?session_id={CHECKOUT_SESSION_ID}",
-      cancel_url: "http://localhost:3000/commandes/commande_1?paiement=annule",
+      success_url: "http://localhost:3000/paiement/succes?session_id={CHECKOUT_SESSION_ID}",
+      cancel_url: "http://localhost:3000/paiement/annule?commande=commande_1",
       expires_at: Math.floor((maintenant.getTime() + DUREE_SESSION_STRIPE_MS) / 1000),
     });
     expect(parametres.line_items).toHaveLength(4);
+  });
+
+  it("clé d'idempotence liée à la commande et à expires_at, jamais aléatoire (B1)", async () => {
+    await demarrerPaiement("u1", "commande_1", maintenant);
+    const expiresAt = Math.floor((maintenant.getTime() + DUREE_SESSION_STRIPE_MS) / 1000);
+
+    expect(sessions.create.mock.calls[0][1]).toEqual({ idempotencyKey: `checkout_commande_1_${expiresAt}` });
+    // Même commande, même instant -> même clé (une requête renvoyée ne crée pas une 2e session).
+    expect(cleIdempotenceSession("commande_1", expiresAt)).toBe(cleIdempotenceSession("commande_1", expiresAt));
+    expect(cleIdempotenceSession("commande_2", expiresAt)).not.toBe(cleIdempotenceSession("commande_1", expiresAt));
+  });
+
+  it("double clic dans la même seconde : même session déjà enregistrée par l'autre requête -> rendue, pas fermée", async () => {
+    db.order.updateMany.mockResolvedValue({ count: 0 });
+    db.order.findFirst
+      .mockResolvedValueOnce(commande) // lecture du début
+      .mockResolvedValueOnce({ status: "PENDING", stripeSessionId: "cs_test_nouvelle" }); // relecture
+
+    const resultat = await demarrerPaiement("u1", "commande_1", maintenant);
+    expect(resultat).toEqual({ ok: true, url: "https://checkout.stripe.com/c/pay/cs_test_nouvelle" });
+    expect(sessions.expire).not.toHaveBeenCalled();
+    expect(db.payment.create).not.toHaveBeenCalled(); // un seul Payment : celui de l'autre requête
   });
 
   it("la session dure 31 minutes (minimum Stripe 30 min + marge)", () => {

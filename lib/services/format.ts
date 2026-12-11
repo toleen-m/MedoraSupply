@@ -1,4 +1,5 @@
 import type { OrderStatus, ProductCategory } from "@/app/generated/prisma/enums";
+import { calculerTaxes } from "@/lib/taxes";
 
 const formatCAD = new Intl.NumberFormat("fr-CA", { 
     style: "currency", 
@@ -8,6 +9,31 @@ const formatCAD = new Intl.NumberFormat("fr-CA", {
 
 export function formaterMontant(cents: number): string {
   return formatCAD.format(cents / 100);
+}
+
+/**
+ * Prix d'une unité de vente, avant et après taxes (A5 : sans abonnement, le catalogue montre les deux prix).
+ * Calculé avec la même fonction que le panier (lib/taxes.ts, en cents, arrondi taxe par taxe), à partir du prix
+ * lu dans la base. Pour UNE unité : les taxes d'une commande sont calculées sur son sous-total (RM-06).
+ */
+export function libellesPrix(priceCents: number) {
+  const taxes = calculerTaxes(priceCents);
+  return {
+    avantTaxes: formaterMontant(taxes.base),
+    tps: formaterMontant(taxes.tps),
+    tvq: formaterMontant(taxes.tvq),
+    taxesIncluses: formaterMontant(taxes.total),
+  };
+}
+
+/**
+ * Statut à AFFICHER dans une liste de commandes. Une commande encore PENDING dont la réservation est finie
+ * ne peut plus être payée : elle s'affiche « Annulée », comme elle le sera dès que Stripe confirmera
+ * l'expiration de sa session. Affichage seulement : le statut enregistré ne change pas ici.
+ */
+export function statutAffiche(statut: OrderStatus, reservedUntil: Date | null, maintenant: Date): OrderStatus {
+  if (statut === "PENDING" && (!reservedUntil || reservedUntil <= maintenant)) return "CANCELED";
+  return statut;
 }
 
 export const LIBELLES_CATEGORIE: Record<ProductCategory, string> = {
