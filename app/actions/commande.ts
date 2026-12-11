@@ -7,7 +7,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { exigerUtilisateur } from "@/lib/acces";
-import { creerCommande, type ResultatCommande } from "@/lib/services/commande";
+import { compenserEchecPaiement, creerCommande, type ResultatCommande } from "@/lib/services/commande";
 import { demarrerPaiement, type ResultatPaiement } from "@/lib/services/paiement";
 import { commandeIdSchema } from "@/lib/validation/commande";
 
@@ -22,6 +22,19 @@ async function essayerPaiement(userId: string, orderId: string): Promise<Resulta
   } catch (erreur) {
     console.error("Erreur au démarrage du paiement Stripe :", erreur);
     return { ok: false, message: ERREUR_PAIEMENT };
+  }
+}
+
+const COMMANDE_COMPENSEE =
+  "Le service de paiement est indisponible pour le moment. Votre commande a été annulée et votre panier a été remis : veuillez réessayer.";
+
+/** Compensation ; si elle échoue aussi, la commande reste PENDING et sera annulée à la fin de sa réservation. */
+async function essayerCompensation(userId: string, orderId: string): Promise<boolean> {
+  try {
+    return await compenserEchecPaiement(userId, orderId);
+  } catch (erreur) {
+    console.error("Erreur pendant la compensation de la commande :", erreur);
+    return false;
   }
 }
 
@@ -43,10 +56,21 @@ export async function passerCommandeAction(): Promise<EtatCommande> {
   revalidatePath("/panier"); // vidé si la commande est créée ; périmé (stock changé) sinon
   if (!resultat.ok) return { message: resultat.message };
 
-  const paiement = await essayerPaiement(user.id, resultat.orderId);
+  let paiement: ResultatPaiement;
+  try {
+    paiement = await demarrerPaiement(user.id, resultat.orderId);
+  } catch (erreur) {
+    console.error("Erreur au démarrage du paiement Stripe :", erreur);
+    // Compensation (B1) : la commande est défaite (CANCELED, stock rendu, panier remis) dans une transaction.
+    if (await essayerCompensation(user.id, resultat.orderId)) {
+      revalidatePath("/panier"); // le panier remis s'affiche
+      return { message: COMMANDE_COMPENSEE };
+    }
+    // Rien n'a été défait (ex. une session est déjà enregistrée) : le client réessaie depuis sa commande.
+    paiement = { ok: false, message: ERREUR_PAIEMENT };
+  }
 
   // En dehors des try : redirect() fonctionne en lançant une exception spéciale de Next.js.
-  // Si Stripe ne répond pas, la commande existe déjà : le client réessaie depuis sa page (bouton « Payer »).
   redirect(paiement.ok ? paiement.url : `/commandes/${resultat.orderId}`);
 }
 

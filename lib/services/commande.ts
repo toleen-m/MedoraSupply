@@ -136,11 +136,15 @@ export async function creerCommande(userId: string, maintenant: Date = new Date(
  * Retourne false si la commande n'était pas PENDING (déjà annulée, payée...) : rien n'est modifié.
  * Utilisée par le webhook d'expiration de session Stripe, qui l'appelle dans sa propre transaction.
  */
-export async function annulerCommandeTx(tx: Prisma.TransactionClient, orderId: string): Promise<boolean> {
+export async function annulerCommandeTx(
+  tx: Prisma.TransactionClient,
+  orderId: string,
+  conditions: Prisma.OrderWhereInput = {}, // conditions de plus, vérifiées dans la même requête (ex. compensation)
+): Promise<boolean> {
   // Le changement de statut n'a lieu que si la commande est encore PENDING : un 2e appel trouve CANCELED,
   // count vaut 0 et le stock n'est pas rendu deux fois. Une commande PAID garde son stock.
   const { count } = await tx.order.updateMany({
-    where: { id: orderId, status: "PENDING" },
+    where: { ...conditions, id: orderId, status: "PENDING" },
     data: { status: "CANCELED" },
   });
   if (count === 0) return false;
@@ -160,6 +164,46 @@ export async function annulerCommandeTx(tx: Prisma.TransactionClient, orderId: s
 /** Annule une commande PENDING dans sa propre transaction (voir annulerCommandeTx) ; l'appelant vérifie les droits. */
 export async function annulerCommande(orderId: string): Promise<boolean> {
   return prisma.$transaction((tx) => annulerCommandeTx(tx, orderId));
+}
+
+/**
+ * Compensation (B1) : la session Stripe n'a pas pu être créée juste après la commande. On défait la commande,
+ * dans UNE transaction : commande CANCELED, stock rendu (RM-21) et panier remis comme avant, pour que le client
+ * puisse simplement réessayer « Passer la commande ».
+ * Seulement si la commande appartient à ce client, est encore PENDING et n'a AUCUNE session Stripe enregistrée
+ * (vérifié dans la requête d'annulation elle-même) : une commande qui a une session peut être payée, elle n'est
+ * jamais annulée ici. Retourne false si rien n'a été défait.
+ */
+export async function compenserEchecPaiement(userId: string, orderId: string): Promise<boolean> {
+  return prisma.$transaction(
+    async (tx) => {
+      const annulee = await annulerCommandeTx(tx, orderId, { userId, stripeSessionId: null });
+      if (!annulee) return false;
+
+      // Panier remis : les mêmes produits et quantités. Un produit supprimé du catalogue (productId null) est sauté.
+      // Si le client a déjà remis un produit dans son panier entre-temps, sa quantité actuelle est gardée.
+      const items = await tx.orderItem.findMany({
+        where: { orderId, productId: { not: null } },
+        select: { productId: true, quantite: true },
+      });
+      const panier = await tx.panier.upsert({
+        where: { userId },
+        create: { userId },
+        update: {},
+        select: { id: true },
+      });
+      for (const { productId, quantite } of items) {
+        if (!productId) continue;
+        await tx.panierItem.upsert({
+          where: { panierId_productId: { panierId: panier.id, productId } },
+          create: { panierId: panier.id, productId, quantite },
+          update: {},
+        });
+      }
+      return true;
+    },
+    { timeout: 10_000 },
+  );
 }
 
 /**
