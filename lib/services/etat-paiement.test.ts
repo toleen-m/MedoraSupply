@@ -110,6 +110,13 @@ describe("choisirEtatPaiement", () => {
     expect(r.peutActualiser).toBe(false);
   });
 
+  it("PENDING + paiement=annule avec heure -> l'heure limite de la réservation, heure de Montréal (B2)", () => {
+    const r = etat({ annuleParClient: true, heureReservation: "14 h 35" });
+    expect(r.titre).toBe("Paiement non terminé");
+    expect(r.message).toContain("réservé jusqu'à 14 h 35 (heure de Montréal)");
+    expect(r.peutPayer).toBe(true);
+  });
+
   it("PENDING autrement avec heure -> message de réservation complet d'origine, bouton Payer", () => {
     const r = etat({ heureReservation: "14:35" });
     expect(r.message).toBe(

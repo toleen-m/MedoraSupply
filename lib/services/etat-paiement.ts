@@ -79,7 +79,10 @@ export function choisirEtatPaiement({
   if (annuleParClient) {
     return {
       titre: "Paiement non terminé",
-      message: "Le paiement n'a pas été terminé. Vous pouvez le reprendre tant que la réservation est active.",
+      // B2 : l'heure limite de la réservation, à l'heure de Montréal (formaterHeure : America/Toronto).
+      message: heureReservation
+        ? `Le paiement n'a pas été terminé : votre commande n'est pas payée. Le stock de vos produits reste réservé jusqu'à ${heureReservation} (heure de Montréal) ; vous pouvez reprendre le paiement d'ici là. Après cette heure, la commande sera annulée.`
+        : "Le paiement n'a pas été terminé. Vous pouvez le reprendre tant que la réservation est active.",
       peutPayer: true,
       peutActualiser: false,
     };
