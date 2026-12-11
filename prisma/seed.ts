@@ -179,9 +179,10 @@ async function main(){
         return order;
     });
 
-    // ---------- Order 2 : PENDING (paiement refusé, client peut réessayer — US-10) ----------
-    // Réservation en cours : créée maintenant, stock réservé pendant 30 minutes.
-    // (Pas de thermomètre ici : son stock de 5 sert au script de concurrence.)
+   // ---------- Order 2 : PENDING (paiement refusé, client peut réessayer — US-10) ----------
+   // Réservation en cours : créée maintenant, stock réservé pendant 30 minutes.
+   // Aucune session Stripe en cours : le client en recréera une avec « Payer » (US-10).
+   // (Pas de thermomètre ici : son stock de 5 sert au script de concurrence.)
     const c2 = construireCommande([
         { produit: produit("Lingettes désinfectantes"), quantite: 1 },
         { produit: produit("Ruban médical"), quantite: 5 },
@@ -198,7 +199,7 @@ async function main(){
                 tvqCents: c2.tvqCents,
                 totalCents: c2.totalCents,
                 reservedUntil: finReservation(creation2),
-                stripeSessionId: "cs_test_seed_002", // même session que son Payment
+                stripeSessionId: null,
                 createdAt: creation2,
             },
         });
