@@ -69,7 +69,8 @@ Les variables d'environnement sont définies dans un fichier `.env` à la racine
 
    | Variable | Description |
    |---|---|
-   | `DATABASE_URL` | Chaîne de connexion PostgreSQL (Neon), commence par `postgresql://` |
+   | `DATABASE_URL` | Chaîne de connexion PostgreSQL, commence par `postgresql://` (avec Neon : la connexion *pooled*) |
+   | `DATABASE_URL_UNPOOLED` | Facultative : connexion directe de Neon, utilisée pour les migrations. Laisser vide avec une autre base PostgreSQL : `DATABASE_URL` est alors utilisée |
    | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clé publique Clerk (`pk_test_…`) |
    | `CLERK_SECRET_KEY` | Clé secrète Clerk (`sk_test_…`) |
    | `NEXT_PUBLIC_APP_URL` | Adresse du site, utilisée pour les retours de Stripe (ex. `http://localhost:3000`) |
@@ -82,7 +83,7 @@ Les variables d'environnement sont définies dans un fichier `.env` à la racine
 
 ## Base de données
 
-Le modèle de données est dans [`prisma/schema.prisma`](prisma/schema.prisma) et la configuration Prisma dans [`prisma7.config.ts`](prisma7.config.ts).
+Le modèle de données est dans [`prisma/schema.prisma`](prisma/schema.prisma) et la configuration Prisma dans [`prisma.config.ts`](prisma.config.ts) (trouvée automatiquement par Prisma : aucune option `--config` n'est nécessaire).
 
 ### Modèles
 
