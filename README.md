@@ -190,7 +190,7 @@ npm run start   # lancer le build de production
    stripe checkout sessions expire cs_test_…
    ```
 
-5. Tests automatisés : `npm test` (calculs, paiement, webhook avec de vraies signatures) et `npm run test:concurrence` (deux clients commandent en même temps le dernier article : une seule commande réussit ; à lancer après le seed, le script remet la base comme avant).
+5. Tests automatisés : `npm test` (calculs, paiement, webhook avec de vraies signatures) et `npm run essai:concurrence` (20 clients commandent en même temps un produit qui n'a que 3 unités : exactement 3 ventes, aucune survente ; à lancer après le seed, le script remet la base comme avant).
 
 ### Limites connues
 
