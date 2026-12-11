@@ -12,7 +12,7 @@ MedoraSupply permet aux établissements de santé de commander leurs fournitures
 - quantité libre (limitée par le stock), prix unitaire × quantité ;
 - panier avec calcul du sous-total, de la TPS (5 %) et de la TVQ (9,975 %) ;
 - paiement unique par commande avec **Stripe Checkout** ;
-- confirmation de commande et reçu par courriel ;
+- confirmation de commande à l'écran après le paiement (le reçu par courriel est reporté à la version 2) ;
 - historique des commandes et demandes de remboursement ;
 - interface administrateur (produits, commandes, remboursements).
 
@@ -40,8 +40,6 @@ Documentation détaillée :
 | Validation | Zod |
 | Tests | Vitest |
 
-> Clerk, Stripe, Zod et Vitest sont prévus dans la planification (cahier des charges, §12) et seront ajoutés au fil des laboratoires.
-
 ## Prérequis
 
 - Node.js 20 ou plus récent
@@ -67,13 +65,18 @@ Les variables d'environnement sont définies dans un fichier `.env` à la racine
    cp .env.example .env
    ```
 
-2. Remplir les valeurs dans `.env`. Les noms des variables sont listés dans `.env.example`. La variable principale est :
+2. Remplir les valeurs dans `.env`. Les noms des variables sont listés dans `.env.example` :
 
    | Variable | Description |
    |---|---|
-   | `DATABASE_URL` | Chaîne de connexion PostgreSQL (Neon), utilisée par `prisma7.config.ts` |
+   | `DATABASE_URL` | Chaîne de connexion PostgreSQL (Neon), commence par `postgresql://` |
+   | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clé publique Clerk (`pk_test_…`) |
+   | `CLERK_SECRET_KEY` | Clé secrète Clerk (`sk_test_…`) |
+   | `NEXT_PUBLIC_APP_URL` | Adresse du site, utilisée pour les retours de Stripe (ex. `http://localhost:3000`) |
+   | `STRIPE_SECRET_KEY` | Clé secrète Stripe **de test** (`sk_test_…` ; une clé `sk_live_` est refusée) |
+   | `STRIPE_WEBHOOK_SECRET` | Secret de signature des webhooks (`whsec_…`), voir [Paiement](#paiement-stripe) |
 
-   Les clés Clerk et Stripe (clé secrète, clé publique, secret du webhook) seront ajoutées à `.env.example` lors de leur intégration.
+   Les variables sont validées avec Zod (`lib/validation/env.ts`) : si l'une est absente ou mal formée, le serveur affiche son **nom** (jamais sa valeur).
 
 > ⚠️ Ne jamais déposer de clé secrète dans le code ou dans Git. Aucune donnée de carte bancaire n'est enregistrée par MedoraSupply : les paiements passent par Stripe Checkout.
 
@@ -129,6 +132,70 @@ npm run start   # lancer le build de production
 ```
 
 `npm run lint` et `npm run build` doivent passer avant chaque commit.
+
+## Paiement (Stripe)
+
+### Parcours d'une commande
+
+1. Le client connecté (RM-01) confirme son panier. Le serveur recalcule les prix et les taxes depuis la base (RM-08).
+2. La commande est créée au statut `PENDING` et le stock est **réservé pendant 30 minutes** (RM-21).
+3. Le client est redirigé vers **Stripe Checkout**. La session dure **31 minutes** (minimum de 30 minutes exigé par Stripe, plus une marge) et la réservation est prolongée jusqu'à sa fin. Le montant envoyé à Stripe contient une ligne par produit, plus une ligne TPS et une ligne TVQ : le total est exactement `totalCents`.
+4. Stripe envoie un **webhook** à `/api/webhooks/stripe`. Le serveur vérifie la signature (RM-11), le montant et la devise (`cad`), puis passe le `Payment` à `SUCCEEDED` et la commande à `PAID`.
+5. Le client revient sur `/commandes/{id}` et voit la confirmation.
+
+| Événement Stripe | Effet |
+|---|---|
+| `checkout.session.completed` (payé) | `Payment` → `SUCCEEDED`, `Order` → `PAID` |
+| `payment_intent.succeeded` | Même effet (sans double traitement) |
+| `payment_intent.payment_failed` | `Payment` → `FAILED`, la commande reste `PENDING` : le client peut réessayer avec « Payer » (US-10) |
+| `checkout.session.expired` | Commande → `CANCELED`, stock rendu une seule fois |
+
+**Idempotence (RM-13) :** chaque événement est enregistré dans `WebhookEvent` (identifiant unique) **dans la même transaction** que son traitement. Un événement reçu deux fois n'est appliqué qu'une fois.
+
+**Réponses de la route :** `400` si la signature est absente ou invalide, `500` en cas d'erreur (Stripe renverra l'événement), `200` sinon.
+
+### Tester en local
+
+1. Installer [Stripe CLI](https://docs.stripe.com/stripe-cli), puis se connecter :
+
+   ```bash
+   stripe login
+   ```
+
+2. Dans un deuxième terminal, transférer les événements vers le serveur local :
+
+   ```bash
+   stripe listen --forward-to localhost:3000/api/webhooks/stripe --events checkout.session.completed,payment_intent.succeeded,payment_intent.payment_failed,checkout.session.expired
+   ```
+
+   L'option `--events` est obligatoire. La commande affiche un secret `whsec_…` : le copier dans `STRIPE_WEBHOOK_SECRET` (fichier `.env`), puis redémarrer `npm run dev`.
+
+3. Passer une commande et payer avec une **carte de test Stripe** (date future, CVC et code postal quelconques) :
+
+   | Carte de test | Résultat |
+   |---|---|
+   | `4242 4242 4242 4242` | Paiement accepté → commande `PAID` |
+   | `4000 0000 0000 0002` | Paiement refusé : Stripe affiche le refus, `Payment` → `FAILED` ; de retour sur la commande, le client voit l'échec et le bouton « Payer » |
+
+   Ce sont des numéros publics fournis par Stripe pour le mode test, pas de vraies cartes.
+
+4. Vérifier les cas particuliers :
+
+   ```bash
+   # Idempotence : renvoyer un événement déjà reçu (la réponse indique "deja-traite")
+   stripe events resend evt_…
+
+   # Expiration : fermer une session ouverte (la commande passe à CANCELED, le stock est rendu)
+   stripe checkout sessions expire cs_test_…
+   ```
+
+5. Tests automatisés : `npm test` (calculs, paiement, webhook avec de vraies signatures) et `npm run test:concurrence` (deux clients commandent en même temps le dernier article : une seule commande réussit ; à lancer après le seed, le script remet la base comme avant).
+
+### Limites connues
+
+- **Sans `stripe listen`**, aucun webhook n'arrive en local : une commande déjà envoyée à Stripe reste `PENDING`, même payée, jusqu'à ce que le webhook soit reçu. Une commande `PENDING` **sans** session Stripe est annulée automatiquement à la fin de sa réservation.
+- **Pas de reçu par courriel** (US-09 critère 2, RM-23) : reporté à la version 2 faute de temps. La confirmation est affichée sur la page de la commande.
+
 
 ## Structure du projet
 
