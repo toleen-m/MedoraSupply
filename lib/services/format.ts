@@ -26,6 +26,16 @@ export function libellesPrix(priceCents: number) {
   };
 }
 
+/**
+ * Statut à AFFICHER dans une liste de commandes. Une commande encore PENDING dont la réservation est finie
+ * ne peut plus être payée : elle s'affiche « Annulée », comme elle le sera dès que Stripe confirmera
+ * l'expiration de sa session. Affichage seulement : le statut enregistré ne change pas ici.
+ */
+export function statutAffiche(statut: OrderStatus, reservedUntil: Date | null, maintenant: Date): OrderStatus {
+  if (statut === "PENDING" && (!reservedUntil || reservedUntil <= maintenant)) return "CANCELED";
+  return statut;
+}
+
 export const LIBELLES_CATEGORIE: Record<ProductCategory, string> = {
   PROTECTION: "Protection",
   DESINFECTION: "Désinfection",

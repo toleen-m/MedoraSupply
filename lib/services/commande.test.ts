@@ -297,12 +297,19 @@ describe("listerCommandes", () => {
     );
   });
 
-  it("sélectionne seulement id, createdAt, totalCents, status et le nombre de lignes", async () => {
+  it("sélectionne seulement id, createdAt, totalCents, status, reservedUntil et le nombre de lignes", async () => {
     db.order.findMany.mockResolvedValue([]);
     await listerCommandes("user_1");
     expect(db.order.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        select: { id: true, createdAt: true, totalCents: true, status: true, _count: { select: { items: true } } },
+        select: {
+          id: true,
+          createdAt: true,
+          totalCents: true,
+          status: true,
+          reservedUntil: true,
+          _count: { select: { items: true } },
+        },
       }),
     );
   });

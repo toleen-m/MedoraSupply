@@ -236,6 +236,7 @@ export async function listerCommandes(userId: string) {
       createdAt: true,
       totalCents: true,
       status: true,
+      reservedUntil: true, // pour afficher « Annulée » quand la réservation est finie
       _count: { select: { items: true } }, // nombre de lignes de la commande
     },
   });
