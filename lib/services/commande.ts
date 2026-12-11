@@ -180,30 +180,41 @@ export async function compenserEchecPaiement(userId: string, orderId: string): P
       const annulee = await annulerCommandeTx(tx, orderId, { userId, stripeSessionId: null });
       if (!annulee) return false;
 
-      // Panier remis : les mêmes produits et quantités. Un produit supprimé du catalogue (productId null) est sauté.
-      // Si le client a déjà remis un produit dans son panier entre-temps, sa quantité actuelle est gardée.
-      const items = await tx.orderItem.findMany({
-        where: { orderId, productId: { not: null } },
-        select: { productId: true, quantite: true },
-      });
-      const panier = await tx.panier.upsert({
-        where: { userId },
-        create: { userId },
-        update: {},
-        select: { id: true },
-      });
-      for (const { productId, quantite } of items) {
-        if (!productId) continue;
-        await tx.panierItem.upsert({
-          where: { panierId_productId: { panierId: panier.id, productId } },
-          create: { panierId: panier.id, productId, quantite },
-          update: {},
-        });
-      }
+      await remettreLignesAuPanierTx(tx, userId, orderId);
       return true;
     },
     { timeout: 10_000 },
   );
+}
+
+/**
+ * Remet les produits d'une commande dans le panier du client, dans la transaction de l'appelant : mêmes produits,
+ * mêmes quantités. Seulement le panier : ni prix (RM-08 : relu dans la base à la prochaine commande), ni stock
+ * (revérifié par creerCommande). Un produit supprimé ou désactivé du catalogue est sauté (RM-22). Si le client a déjà
+ * remis un produit dans son panier entre-temps, sa quantité actuelle est gardée. Retourne le nombre de produits remis.
+ */
+async function remettreLignesAuPanierTx(tx: Prisma.TransactionClient, userId: string, orderId: string): Promise<number> {
+  const items = await tx.orderItem.findMany({
+    where: { orderId, product: { is: { isActive: true } } },
+    select: { productId: true, quantite: true },
+  });
+  if (items.length === 0) return 0;
+
+  const panier = await tx.panier.upsert({
+    where: { userId },
+    create: { userId },
+    update: {},
+    select: { id: true },
+  });
+  for (const { productId, quantite } of items) {
+    if (!productId) continue;
+    await tx.panierItem.upsert({
+      where: { panierId_productId: { panierId: panier.id, productId } },
+      create: { panierId: panier.id, productId, quantite },
+      update: {},
+    });
+  }
+  return items.length;
 }
 
 /**
