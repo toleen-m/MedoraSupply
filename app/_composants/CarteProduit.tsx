@@ -1,8 +1,9 @@
-// Carte d'un produit dans le catalogue (US-01) : nom, format de vente, prix avant et après taxes (A5), disponibilité.
+// Carte d'un produit dans le catalogue (US-01) : image, nom, format de vente, prix avant et après taxes (A5), disponibilité.
 
 import Link from "next/link";
 import type { ProduitCatalogue } from "@/lib/services/catalogue";
-import { LIBELLES_CATEGORIE, libellesPrix } from "@/lib/services/format";
+import { libellesPrix } from "@/lib/services/format";
+import { ImageProduit } from "./ImageProduit";
 
 type Props = {
   produit: ProduitCatalogue;
@@ -17,10 +18,13 @@ export function CarteProduit({ produit }: Props) {
       href={`/produits/${produit.id}`}
       className="flex h-full flex-col rounded-lg border border-zinc-200 bg-white p-4 hover:border-teal-600 focus-visible:outline-2 focus-visible:outline-teal-700"
     >
-      {/* Zone neutre en attendant les images : on affiche la catégorie. */}
-      <div className="mb-4 flex h-32 items-center justify-center rounded-md bg-zinc-100 text-sm text-zinc-600">
-        {LIBELLES_CATEGORIE[produit.category]}
-      </div>
+      <ImageProduit
+        nom={produit.name}
+        categorie={produit.category}
+        imageUrl={produit.imageUrl}
+        className="mb-4 h-32 rounded-md"
+        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+      />
 
       <h2 className="font-semibold">{produit.name}</h2>
       <p className="text-sm text-zinc-600">{produit.saleFormat}</p>

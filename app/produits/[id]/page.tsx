@@ -11,6 +11,7 @@ import { obtenirProduit } from "@/lib/services/catalogue";
 import { LIBELLES_CATEGORIE, libellesPrix } from "@/lib/services/format";
 import { produitIdSchema } from "@/lib/validation/catalogue";
 import { FormulaireAjoutPanier } from "@/app/_composants/FormulaireAjoutPanier";
+import { ImageProduit } from "@/app/_composants/ImageProduit";
 
 /** Le produit demandé dans l'adresse, ou null si l'identifiant est invalide ou le produit introuvable. */
 async function lireProduit(params: PageProps<"/produits/[id]">["params"]) {
@@ -45,10 +46,14 @@ async function DetailProduit({ params }: Pick<PageProps<"/produits/[id]">, "para
 
   return (
     <article className="grid gap-8 md:grid-cols-2">
-      {/* Zone neutre en attendant les images : on affiche la catégorie (comme dans le catalogue). */}
-      <div className="flex h-64 items-center justify-center rounded-lg bg-zinc-100 text-zinc-600">
-        {LIBELLES_CATEGORIE[produit.category]}
-      </div>
+      {/* L'image si imageUrl existe ; sinon la catégorie (comme dans le catalogue). */}
+      <ImageProduit
+        nom={produit.name}
+        categorie={produit.category}
+        imageUrl={produit.imageUrl}
+        className="h-64 rounded-lg"
+        sizes="(min-width: 768px) 50vw, 100vw"
+      />
 
       <div className="flex flex-col gap-4">
         <div>
