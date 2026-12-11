@@ -1,15 +1,19 @@
 // Carte d'un produit dans le catalogue (US-01) : image, nom, format de vente, prix avant et après taxes (A5), disponibilité.
+// Pour l'administrateur seulement (US-14) : stock exact, unités réservées et vendues.
 
 import Link from "next/link";
+import type { ChiffresProduit } from "@/lib/services/admin-produits";
 import type { ProduitCatalogue } from "@/lib/services/catalogue";
 import { libellesPrix } from "@/lib/services/format";
 import { ImageProduit } from "./ImageProduit";
 
 type Props = {
   produit: ProduitCatalogue;
+  /** Donné seulement quand l'utilisateur connecté est ADMIN (vérifié sur le serveur, dans GrilleProduits). */
+  chiffresAdmin?: ChiffresProduit;
 };
 
-export function CarteProduit({ produit }: Props) {
+export function CarteProduit({ produit, chiffresAdmin }: Props) {
   const indisponible = produit.stock === 0;
   const prix = libellesPrix(produit.priceCents); // calculé sur le serveur, à partir du prix de la base
 
@@ -28,6 +32,23 @@ export function CarteProduit({ produit }: Props) {
 
       <h2 className="font-semibold">{produit.name}</h2>
       <p className="text-sm text-zinc-600">{produit.saleFormat}</p>
+
+      {chiffresAdmin && (
+        <dl className="mt-3 grid grid-cols-3 gap-2 rounded-md bg-teal-50 p-2 text-center text-sm">
+          <div>
+            <dt className="text-zinc-700">Stock disponible</dt>
+            <dd className="font-semibold">{produit.stock}</dd>
+          </div>
+          <div>
+            <dt className="text-zinc-700">Réservé</dt>
+            <dd className="font-semibold">{chiffresAdmin.reserve}</dd>
+          </div>
+          <div>
+            <dt className="text-zinc-700">Vendu</dt>
+            <dd className="font-semibold">{chiffresAdmin.vendu}</dd>
+          </div>
+        </dl>
+      )}
 
       <div className="mt-auto flex items-end justify-between gap-2 pt-4">
         <p className="flex flex-col">
