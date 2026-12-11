@@ -37,13 +37,24 @@ describe("choisirEtatPaiement", () => {
     expect(r.titre).toBe("Commande annulée");
     expect(r.peutPayer).toBe(false);
     expect(r.peutActualiser).toBe(false);
+    expect(r.peutRemettreAuPanier).toBe(true);
   });
 
-  it("PENDING + réservation expirée -> message de repassage, sans bouton Payer", () => {
+  it("PAID, REFUNDED et PENDING encore réservée -> jamais de bouton « Remettre dans le panier »", () => {
+    expect(etat({ statut: "PAID" }).peutRemettreAuPanier).toBe(false);
+    expect(etat({ statut: "REFUNDED" }).peutRemettreAuPanier).toBe(false);
+    expect(etat({}).peutRemettreAuPanier).toBe(false);
+    expect(etat({ retourStripe: true, reservationExpiree: true }).peutRemettreAuPanier).toBe(false); // vérification en cours
+  });
+
+  it("PENDING + réservation expirée -> bouton « Remettre les articles dans le panier », sans bouton Payer", () => {
     const r = etat({ reservationExpiree: true });
-    expect(r.message).toBe("La réservation a expiré, repassez votre commande depuis le panier.");
+    expect(r.message).toBe(
+      "La réservation a expiré : cette commande ne peut plus être payée. Remettez ses articles dans votre panier pour la repasser.",
+    );
     expect(r.peutPayer).toBe(false);
     expect(r.peutActualiser).toBe(false);
+    expect(r.peutRemettreAuPanier).toBe(true);
   });
 
   it("réservation expirée l'emporte sur FAILED et paiement=annule", () => {
@@ -140,6 +151,6 @@ describe("choisirEtatPaiement", () => {
   });
 
   it("retourne toujours exactement titre, message, peutPayer et peutActualiser", () => {
-    expect(Object.keys(etat({})).sort()).toEqual(["message", "peutActualiser", "peutPayer", "titre"]);
+    expect(Object.keys(etat({})).sort()).toEqual(["message", "peutActualiser", "peutPayer", "peutRemettreAuPanier", "titre"]);
   });
 });

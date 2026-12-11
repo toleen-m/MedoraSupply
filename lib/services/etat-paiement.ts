@@ -23,6 +23,8 @@ export type EtatPaiement = {
   message: string;
   peutPayer: boolean;
   peutActualiser: boolean;
+  /** Commande qui ne peut plus être payée (annulée ou réservation expirée) : bouton « Remettre les articles dans le panier ». */
+  peutRemettreAuPanier: boolean;
 };
 
 export function choisirEtatPaiement({
@@ -40,13 +42,26 @@ export function choisirEtatPaiement({
       message: "Votre paiement a été confirmé. Voici le détail de votre commande.",
       peutPayer: false,
       peutActualiser: false,
+      peutRemettreAuPanier: false,
     };
   }
   if (statut === "REFUNDED") {
-    return { titre: "Commande remboursée", message: "Cette commande a été remboursée.", peutPayer: false, peutActualiser: false };
+    return {
+      titre: "Commande remboursée",
+      message: "Cette commande a été remboursée.",
+      peutPayer: false,
+      peutActualiser: false,
+      peutRemettreAuPanier: false,
+    };
   }
   if (statut === "CANCELED") {
-    return { titre: "Commande annulée", message: "Cette commande a été annulée.", peutPayer: false, peutActualiser: false };
+    return {
+      titre: "Commande annulée",
+      message: "Cette commande a été annulée. Vous pouvez remettre ses articles dans votre panier pour la repasser.",
+      peutPayer: false,
+      peutActualiser: false,
+      peutRemettreAuPanier: true,
+    };
   }
 
   // Ici, statut === "PENDING". Un session_id (retour de Stripe) passe avant la réservation expirée et avant un
@@ -58,14 +73,17 @@ export function choisirEtatPaiement({
       message: "Nous attendons la confirmation de Stripe. Actualisez la page dans quelques instants.",
       peutPayer: false,
       peutActualiser: true,
+      peutRemettreAuPanier: false,
     };
   }
   if (reservationExpiree) {
     return {
       titre: "Réservation expirée",
-      message: "La réservation a expiré, repassez votre commande depuis le panier.",
+      message:
+        "La réservation a expiré : cette commande ne peut plus être payée. Remettez ses articles dans votre panier pour la repasser.",
       peutPayer: false,
       peutActualiser: false,
+      peutRemettreAuPanier: true,
     };
   }
   if (dernierPaiement === "FAILED") {
@@ -74,6 +92,7 @@ export function choisirEtatPaiement({
       message: "Le paiement n'a pas été accepté. Vous pouvez réessayer.",
       peutPayer: true,
       peutActualiser: false,
+      peutRemettreAuPanier: false,
     };
   }
   if (annuleParClient) {
@@ -85,6 +104,7 @@ export function choisirEtatPaiement({
         : "Le paiement n'a pas été terminé. Vous pouvez le reprendre tant que la réservation est active.",
       peutPayer: true,
       peutActualiser: false,
+      peutRemettreAuPanier: false,
     };
   }
   return {
@@ -94,5 +114,6 @@ export function choisirEtatPaiement({
       : "Le stock de vos produits est réservé. Après la fin de la réservation, la commande sera annulée si elle n'est pas payée.",
     peutPayer: true,
     peutActualiser: false,
+    peutRemettreAuPanier: false,
   };
 }
