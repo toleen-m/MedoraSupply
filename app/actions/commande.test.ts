@@ -5,6 +5,7 @@ const services = vi.hoisted(() => ({
   creerCommande: vi.fn(),
   compenserEchecPaiement: vi.fn(),
   demarrerPaiement: vi.fn(),
+  remettreCommandeAuPanier: vi.fn(),
 }));
 const redirect = vi.hoisted(() =>
   vi.fn((url: string) => {
@@ -18,10 +19,11 @@ vi.mock("next/navigation", () => ({ redirect }));
 vi.mock("@/lib/services/commande", () => ({
   creerCommande: services.creerCommande,
   compenserEchecPaiement: services.compenserEchecPaiement,
+  remettreCommandeAuPanier: services.remettreCommandeAuPanier,
 }));
 vi.mock("@/lib/services/paiement", () => ({ demarrerPaiement: services.demarrerPaiement }));
 
-import { passerCommandeAction } from "./commande";
+import { passerCommandeAction, remettreAuPanierAction } from "./commande";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -74,5 +76,42 @@ describe("passerCommandeAction", () => {
 
     expect(await passerCommandeAction()).toEqual({ message: "Stock insuffisant pour « Gants médicaux »." });
     expect(services.demarrerPaiement).not.toHaveBeenCalled();
+  });
+});
+
+function formulaire(orderId: string | null) {
+  const formData = new FormData();
+  if (orderId !== null) formData.set("orderId", orderId);
+  return formData;
+}
+
+describe("remettreAuPanierAction", () => {
+  it("remise réussie -> redirection vers le panier", async () => {
+    services.remettreCommandeAuPanier.mockResolvedValue({ ok: true });
+
+    await expect(remettreAuPanierAction(null, formulaire("commande_1"))).rejects.toThrow("REDIRECT /panier");
+    expect(services.remettreCommandeAuPanier).toHaveBeenCalledWith("u1", "commande_1"); // l'utilisateur de la session
+  });
+
+  it("identifiant absent ou vide -> message, le service n'est pas appelé (Zod)", async () => {
+    for (const orderId of [null, "", "   "]) {
+      expect(await remettreAuPanierAction(null, formulaire(orderId))).toEqual({ message: "Commande introuvable." });
+    }
+    expect(services.remettreCommandeAuPanier).not.toHaveBeenCalled();
+  });
+
+  it("refus du service -> son message, pas de redirection", async () => {
+    services.remettreCommandeAuPanier.mockResolvedValue({ ok: false, message: "Commande introuvable." });
+
+    expect(await remettreAuPanierAction(null, formulaire("commande_1"))).toEqual({ message: "Commande introuvable." });
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("erreur de la base -> message, jamais une erreur 500", async () => {
+    services.remettreCommandeAuPanier.mockRejectedValue(new Error("Base indisponible"));
+
+    expect(await remettreAuPanierAction(null, formulaire("commande_1"))).toEqual({
+      message: "Une erreur est survenue. Veuillez réessayer.",
+    });
   });
 });

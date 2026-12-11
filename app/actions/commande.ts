@@ -7,7 +7,13 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { exigerUtilisateur } from "@/lib/acces";
-import { compenserEchecPaiement, creerCommande, type ResultatCommande } from "@/lib/services/commande";
+import {
+  compenserEchecPaiement,
+  creerCommande,
+  remettreCommandeAuPanier,
+  type ResultatCommande,
+  type ResultatRemisePanier,
+} from "@/lib/services/commande";
 import { demarrerPaiement, type ResultatPaiement } from "@/lib/services/paiement";
 import { commandeIdSchema } from "@/lib/validation/commande";
 
@@ -88,4 +94,27 @@ export async function payerCommandeAction(_etat: EtatCommande, formData: FormDat
   }
 
   redirect(paiement.url);
+}
+
+/**
+ * « Remettre les articles dans le panier » depuis une commande annulée ou expirée : mêmes produits et quantités,
+ * puis le client est envoyé au panier pour repasser la commande. Le service vérifie le propriétaire et le statut.
+ */
+export async function remettreAuPanierAction(_etat: EtatCommande, formData: FormData): Promise<EtatCommande> {
+  const user = await exigerUtilisateur(); // RM-01
+
+  const orderId = commandeIdSchema.safeParse(formData.get("orderId"));
+  if (!orderId.success) return { message: "Commande introuvable." };
+
+  let resultat: ResultatRemisePanier;
+  try {
+    resultat = await remettreCommandeAuPanier(user.id, orderId.data); // filtrée par userId (RM-14)
+  } catch (erreur) {
+    console.error("Erreur pendant la remise des articles dans le panier :", erreur);
+    return { message: "Une erreur est survenue. Veuillez réessayer." };
+  }
+  if (!resultat.ok) return { message: resultat.message };
+
+  revalidatePath("/panier");
+  redirect("/panier"); // en dehors du try : redirect() lance une exception spéciale de Next.js
 }
