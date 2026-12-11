@@ -1,4 +1,5 @@
 import type { OrderStatus, ProductCategory } from "@/app/generated/prisma/enums";
+import { calculerTaxes } from "@/lib/taxes";
 
 const formatCAD = new Intl.NumberFormat("fr-CA", { 
     style: "currency", 
@@ -8,6 +9,21 @@ const formatCAD = new Intl.NumberFormat("fr-CA", {
 
 export function formaterMontant(cents: number): string {
   return formatCAD.format(cents / 100);
+}
+
+/**
+ * Prix d'une unité de vente, avant et après taxes (A5 : sans abonnement, le catalogue montre les deux prix).
+ * Calculé avec la même fonction que le panier (lib/taxes.ts, en cents, arrondi taxe par taxe), à partir du prix
+ * lu dans la base. Pour UNE unité : les taxes d'une commande sont calculées sur son sous-total (RM-06).
+ */
+export function libellesPrix(priceCents: number) {
+  const taxes = calculerTaxes(priceCents);
+  return {
+    avantTaxes: formaterMontant(taxes.base),
+    tps: formaterMontant(taxes.tps),
+    tvq: formaterMontant(taxes.tvq),
+    taxesIncluses: formaterMontant(taxes.total),
+  };
 }
 
 export const LIBELLES_CATEGORIE: Record<ProductCategory, string> = {

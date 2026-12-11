@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formaterDate, formaterHeure, formaterMontant, LIBELLES_CATEGORIE, LIBELLES_STATUT_COMMANDE } from "./format";
+import {
+  formaterDate,
+  formaterHeure,
+  formaterMontant,
+  LIBELLES_CATEGORIE,
+  LIBELLES_STATUT_COMMANDE,
+  libellesPrix,
+} from "./format";
 
 // Intl (fr-CA) met une espace insécable ( ) avant « $ » et entre les milliers.
 const NBSP = " ";
@@ -19,6 +26,22 @@ describe("formaterMontant", () => {
 
   it("1494 cents -> 14,94 $ (total de l'exemple 1 du cahier)", () => {
     expect(formaterMontant(1494)).toBe(`14,94${NBSP}$`);
+  });
+});
+
+describe("libellesPrix (A5 : prix avant et après taxes)", () => {
+  it("12,99 $ -> TPS 0,65 $, TVQ 1,30 $, 14,94 $ taxes incluses (exemple 1 du cahier des charges)", () => {
+    expect(libellesPrix(1299)).toEqual({
+      avantTaxes: `12,99${NBSP}$`,
+      tps: `0,65${NBSP}$`,
+      tvq: `1,30${NBSP}$`,
+      taxesIncluses: `14,94${NBSP}$`,
+    });
+  });
+
+  it("34,99 $ (stéthoscope) -> 40,23 $ taxes incluses, arrondi taxe par taxe", () => {
+    // TPS 1,7495 -> 1,75 ; TVQ 3,4902... -> 3,49 ; total 34,99 + 1,75 + 3,49 = 40,23.
+    expect(libellesPrix(3499).taxesIncluses).toBe(`40,23${NBSP}$`);
   });
 });
 
