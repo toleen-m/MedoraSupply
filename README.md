@@ -13,7 +13,7 @@ MedoraSupply permet aux établissements de santé de commander leurs fournitures
 - paiement unique par commande avec **Stripe Checkout** (mode test) ;
 - confirmation de commande à l'écran après le paiement (le reçu par courriel est reporté à la version 2) ;
 - historique des commandes du client ;
-- interface administrateur : liste et détail des commandes, annulation d'une commande en attente.
+- interface administrateur : liste et détail des commandes, annulation d'une commande en attente ; sur l'accueil, stock disponible, unités réservées et vendues de chaque fourniture, et ajout d'une fourniture (`/admin/produits/nouveau`).
 
 Documentation détaillée :
 
@@ -98,7 +98,7 @@ Les rôles sont enregistrés dans **notre** base ; Clerk ne sert qu'à la connex
 
 | Courriel | Rôle | Données du seed |
 |---|---|---|
-| `toleen.admin+clerk_test@example.ca` | `ADMIN` | Accès à `/admin/commandes` |
+| `toleen.admin+clerk_test@example.ca` | `ADMIN` | Accès à `/admin/commandes` et `/admin/produits/nouveau` |
 | `unaiza+clerk_test@example.ca` | `CLIENT` | 1 commande payée, 1 commande annulée, 1 article dans le panier |
 | `lea.tremblay+clerk_test@example.ca` | `CLIENT` | 1 commande en attente (paiement refusé, peut réessayer), 1 article dans le panier |
 
@@ -115,7 +115,7 @@ Toutes les données du seed sont fictives (`@example.ca`).
 5. Ouvrir **Panier** : modifier une quantité, retirer un article. Le récapitulatif affiche chaque ligne, le sous-total, la TPS, la TVQ et le total en dollars canadiens (ex. 12,99 $ → TPS 0,65 $, TVQ 1,30 $, total 14,94 $), calculés sur le serveur. Recharger la page ou changer de navigateur : le panier est conservé (il est en base).
 6. Cliquer sur **« Passer la commande et payer »** : la commande est créée (`PENDING`, stock réservé 30 minutes) et Stripe Checkout s'ouvre. Suivre ensuite le [scénario de paiement](#scénario-de-paiement).
 7. Ouvrir **Mes commandes** : la liste montre chaque commande avec sa date, son total et son statut. Essayer d'ouvrir l'adresse d'une commande d'un autre client : page introuvable (RM-14).
-8. Se déconnecter et se connecter avec `toleen.admin+clerk_test@example.ca` : le lien **Administration** apparaît. `/admin/commandes` liste toutes les commandes et leur statut de paiement ; le détail permet d'annuler une commande en attente.
+8. Se déconnecter et se connecter avec `toleen.admin+clerk_test@example.ca` : le lien **Administration** apparaît. `/admin/commandes` liste toutes les commandes et leur statut de paiement ; le détail permet d'annuler une commande en attente. Sur l'accueil, chaque carte affiche le **stock disponible**, les unités **réservées** (commandes en attente dont la réservation est active) et **vendues** (commandes payées) ; le bouton **Ajouter une fourniture** ouvre le formulaire (prix en dollars, ex. `12,99`, enregistré en cents ; image facultative : un fichier déposé dans `public/produits/`, ex. `/produits/gants.jpg`).
 9. Se reconnecter avec un compte **client** et ouvrir `/admin/commandes` directement : page introuvable. La vérification du rôle est faite sur le serveur (page **et** action), pas seulement en cachant le lien.
 
 ## Architecture
@@ -133,7 +133,7 @@ Trois couches séparées ; une Server Action ou un Route Handler valide, vérifi
      │
      ▼
  lib/                     2. Logique métier (testée avec Vitest)
- ├─ services/                panier, commande, paiement, webhook, catalogue, admin-commandes
+ ├─ services/                panier, commande, paiement, webhook, catalogue, admin-commandes, admin-produits
  ├─ taxes.ts                 TPS / TVQ en cents
  ├─ acces.ts                 utilisateur courant et rôle (Clerk → notre User)
  └─ validation/              schémas Zod réutilisés
@@ -316,6 +316,7 @@ Dans [`docs/captures/`](docs/captures/) :
 - **Sans `stripe listen`**, aucun webhook n'arrive en local : une commande envoyée à Stripe reste `PENDING`, même payée. Une commande `PENDING` **sans** session Stripe est annulée automatiquement à la fin de sa réservation.
 - **Pas de reçu par courriel** (US-09 critère 2, RM-23) : reporté à la version 2 faute de temps. La confirmation est affichée sur la page de la commande.
 - Les demandes de remboursement existent dans le modèle de données et le seed, mais leur interface n'est pas encore faite.
+- **Pas de téléversement d'image** (US-14) : reporté à la version 2. En version 1, l'administrateur saisit le chemin d'une image déjà déposée dans `public/produits/` (ex. `/produits/gants.jpg`). En version 2, le formulaire aura un bouton « Choisir un fichier ». Le serveur vérifiera le type et la taille du fichier, puis l'enverra à un service de stockage (par exemple Vercel Blob). `Product.imageUrl` gardera seulement l'adresse renvoyée par ce service.
 
 ## Structure du projet
 

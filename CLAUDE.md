@@ -6,7 +6,7 @@ Plateform web de boutique en ligne de fournitures médicales destiné aux profes
 - cahier des charges : @docs/cahier-des-charges.md (identifiants US-xx, RM-xx, ENF-xx)
 - diagramme de classes: @docs/classes.md
 - README : installation, comptes de test, scenario de demonstration, section Paiement
-- Reporte a la version 2 : recu par courriel (US-09 criteres 2-3, RM-23), interface des remboursements
+- Reporte a la version 2 : recu par courriel (US-09 criteres 2-3, RM-23), interface des remboursements, televersement d'image (US-14 ; v1 : chemin vers `public/produits/`)
 
 # Stack
 Next.js 16 (App Router, `cacheComponents`, TypeScript strict) . Tailwind . Prisma 7 + PostgreSQL (Neon) . Clerk . Stripe (mode test) . Zod . Vitest
