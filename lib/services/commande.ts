@@ -4,6 +4,7 @@
 // RM-22 (produit désactivé), RM-25 (plafond), ENF-09 (pas de double commande), ENF-13 (commandes simultanées).
 // Les refus prévus sont retournés en message français ({ ok: false }) au lieu d'être lancés (pas d'erreur 500).
 
+import type { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { calculerTaxes, MONTANT_MAX_CENTS } from "@/lib/taxes";
 
@@ -131,35 +132,58 @@ export async function creerCommande(userId: string, maintenant: Date = new Date(
 }
 
 /**
- * Annule une commande PENDING et rend son stock, une seule fois (RM-21).
+ * Annule une commande PENDING et rend son stock, une seule fois (RM-21), dans la transaction de l'appelant.
  * Retourne false si la commande n'était pas PENDING (déjà annulée, payée...) : rien n'est modifié.
- * Utilisée par l'expiration de la session Stripe ; l'appelant vérifie les droits.
+ * Utilisée par le webhook d'expiration de session Stripe, qui l'appelle dans sa propre transaction.
  */
-export async function annulerCommande(orderId: string): Promise<boolean> {
-  return prisma.$transaction(async (tx) => {
-    // Le changement de statut n'a lieu que si la commande est encore PENDING : un 2e appel trouve CANCELED,
-    // count vaut 0 et le stock n'est pas rendu deux fois. Une commande PAID garde son stock.
-    const { count } = await tx.order.updateMany({
-      where: { id: orderId, status: "PENDING" },
-      data: { status: "CANCELED" },
-    });
-    if (count === 0) return false;
-
-    const items = await tx.orderItem.findMany({
-      where: { orderId },
-      orderBy: { productId: "asc" },
-      select: { productId: true, quantite: true },
-    });
-    for (const { productId, quantite } of items) {
-      if (!productId) continue; // produit supprimé du catalogue : plus de stock à rendre
-      await tx.product.update({ where: { id: productId }, data: { stock: { increment: quantite } } });
-    }
-    return true;
+export async function annulerCommandeTx(tx: Prisma.TransactionClient, orderId: string): Promise<boolean> {
+  // Le changement de statut n'a lieu que si la commande est encore PENDING : un 2e appel trouve CANCELED,
+  // count vaut 0 et le stock n'est pas rendu deux fois. Une commande PAID garde son stock.
+  const { count } = await tx.order.updateMany({
+    where: { id: orderId, status: "PENDING" },
+    data: { status: "CANCELED" },
   });
+  if (count === 0) return false;
+
+  const items = await tx.orderItem.findMany({
+    where: { orderId },
+    orderBy: { productId: "asc" },
+    select: { productId: true, quantite: true },
+  });
+  for (const { productId, quantite } of items) {
+    if (!productId) continue; // produit supprimé du catalogue : plus de stock à rendre
+    await tx.product.update({ where: { id: productId }, data: { stock: { increment: quantite } } });
+  }
+  return true;
+}
+
+/** Annule une commande PENDING dans sa propre transaction (voir annulerCommandeTx) ; l'appelant vérifie les droits. */
+export async function annulerCommande(orderId: string): Promise<boolean> {
+  return prisma.$transaction((tx) => annulerCommandeTx(tx, orderId));
+}
+
+/**
+ * Annule les commandes PENDING dont la réservation est finie et qui n'ont jamais eu de session Stripe (RM-21).
+ * Celles qui ont une session sont annulées par le webhook checkout.session.expired. Une transaction par commande :
+ * une erreur sur l'une n'empêche pas les autres, ni la page qui a appelé cette fonction.
+ */
+export async function annulerCommandesExpirees(maintenant: Date = new Date()): Promise<void> {
+  const expirees = await prisma.order.findMany({
+    where: { status: "PENDING", reservedUntil: { lt: maintenant }, stripeSessionId: null },
+    select: { id: true },
+  });
+  for (const { id } of expirees) {
+    try {
+      await annulerCommande(id);
+    } catch (erreur) {
+      console.error(`Impossible d'annuler la commande expirée ${id} :`, erreur);
+    }
+  }
 }
 
 /** Les commandes de cet utilisateur, de la plus récente à la plus ancienne (US-11, RM-14 : filtrées par userId). */
 export async function listerCommandes(userId: string) {
+  await annulerCommandesExpirees();
   return prisma.order.findMany({
     where: { userId },
     orderBy: { createdAt: "desc" },
@@ -175,6 +199,7 @@ export async function listerCommandes(userId: string) {
 
 /** Une commande de cet utilisateur, avec ses lignes ; null si elle n'existe pas ou appartient à un autre client (RM-14). */
 export async function lireCommande(userId: string, orderId: string) {
+  await annulerCommandesExpirees();
   return prisma.order.findFirst({
     where: { id: orderId, userId },
     select: {

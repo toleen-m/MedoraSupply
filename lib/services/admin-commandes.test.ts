@@ -6,12 +6,21 @@ const db = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
+const { annulerCommandesExpirees } = vi.hoisted(() => ({ annulerCommandesExpirees: vi.fn() }));
+vi.mock("./commande", () => ({ annulerCommandesExpirees }));
 
 import { listerToutesCommandes, lireCommandeAdmin } from "./admin-commandes";
 
 beforeEach(() => vi.resetAllMocks());
 
 describe("listerToutesCommandes", () => {
+  it("annule d'abord les commandes expirées sans session Stripe, puis lit les commandes", async () => {
+    db.order.findMany.mockResolvedValue([]);
+    await listerToutesCommandes();
+    expect(annulerCommandesExpirees).toHaveBeenCalledOnce();
+    expect(annulerCommandesExpirees.mock.invocationCallOrder[0]).toBeLessThan(db.order.findMany.mock.invocationCallOrder[0]);
+  });
+
   it("sans statut : aucun filtre, donc ni userId ni statut dans where", async () => {
     db.order.findMany.mockResolvedValue([]);
     await listerToutesCommandes();
