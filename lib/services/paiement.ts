@@ -55,6 +55,11 @@ export function construireLignesStripe(commande: CommandeAPayer): Stripe.Checkou
   return lignes;
 }
 
+/** Clé d'idempotence de la création d'une session : la commande + la fin de la session (en secondes). */
+export function cleIdempotenceSession(orderId: string, expiresAt: number): string {
+  return `checkout_${orderId}_${expiresAt}`;
+}
+
 /**
  * Démarre (ou reprend) le paiement d'une commande de cet utilisateur et retourne l'adresse de la page Stripe.
  * - Une session encore ouverte est réutilisée : une seule session ouverte par commande (ENF-09).
@@ -105,20 +110,27 @@ export async function demarrerPaiement(
 
   // 2. Nouvelle session. Les montants viennent de la commande enregistrée, jamais du navigateur (RM-08).
   const finSession = new Date(maintenant.getTime() + DUREE_SESSION_STRIPE_MS);
+  const expiresAt = Math.floor(finSession.getTime() / 1000); // en secondes pour Stripe
   const adresseCommande = `${envBase().NEXT_PUBLIC_APP_URL.replace(/\/+$/, "")}/commandes/${commande.id}`;
 
-  const session = await stripe().checkout.sessions.create({
-    mode: "payment",
-    locale: "fr-CA",
-    line_items: construireLignesStripe(commande),
-    // Pour que le webhook (tâche 9) retrouve la commande.
-    client_reference_id: commande.id,
-    metadata: { orderId: commande.id },
-    payment_intent_data: { metadata: { orderId: commande.id } },
-    success_url: `${adresseCommande}?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${adresseCommande}?paiement=annule`,
-    expires_at: Math.floor(finSession.getTime() / 1000), // en secondes pour Stripe
-  });
+  const session = await stripe().checkout.sessions.create(
+    {
+      mode: "payment",
+      locale: "fr-CA",
+      line_items: construireLignesStripe(commande),
+      // Pour que le webhook retrouve la commande.
+      client_reference_id: commande.id,
+      metadata: { orderId: commande.id },
+      payment_intent_data: { metadata: { orderId: commande.id } },
+      success_url: `${adresseCommande}?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${adresseCommande}?paiement=annule`,
+      expires_at: expiresAt,
+    },
+    // Clé d'idempotence liée à la commande (B1), jamais aléatoire. Stripe exige les MÊMES paramètres pour une
+    // même clé : elle contient donc aussi expires_at, le seul paramètre qui change d'une tentative à l'autre.
+    // Une requête renvoyée (coupure réseau, double clic dans la même seconde) donne la même session, pas une 2e.
+    { idempotencyKey: cleIdempotenceSession(commande.id, expiresAt) },
+  );
 
   // 3. Enregistrement, seulement si personne n'a changé la commande entre-temps : toujours PENDING
   //    (pas annulée par l'admin) et même session qu'au moment de la lecture (pas de 2e clic simultané).
@@ -134,6 +146,16 @@ export async function demarrerPaiement(
     });
     return true;
   });
+
+  if (!enregistree && session.url) {
+    // Double clic dans la même seconde : la même clé a rendu la même session, que l'autre requête vient
+    // d'enregistrer. Ce n'est pas une session inutilisée : on la donne au client au lieu de la fermer.
+    const actuelle = await prisma.order.findFirst({
+      where: { id: commande.id, userId },
+      select: { status: true, stripeSessionId: true },
+    });
+    if (actuelle?.status === "PENDING" && actuelle.stripeSessionId === session.id) return { ok: true, url: session.url };
+  }
 
   if (!enregistree || !session.url) {
     // La session ne sera jamais utilisée : on la ferme chez Stripe pour qu'elle ne puisse pas être payée.
