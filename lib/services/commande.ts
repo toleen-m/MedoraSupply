@@ -243,6 +243,13 @@ export async function listerCommandes(userId: string) {
 
 /** Une commande de cet utilisateur, avec ses lignes ; null si elle n'existe pas ou appartient à un autre client (RM-14). */
 export async function lireCommande(userId: string, orderId: string) {
+  return lireCommandeAvecLignes(userId, orderId);
+}
+
+/** Une commande lue par lireCommande (affichée par app/commandes/_composants/DetailCommande.tsx). */
+export type CommandeDetail = NonNullable<Awaited<ReturnType<typeof lireCommandeAvecLignes>>>;
+
+async function lireCommandeAvecLignes(userId: string, orderId: string) {
   await annulerCommandesExpirees();
   return prisma.order.findFirst({
     where: { id: orderId, userId },
