@@ -68,11 +68,12 @@ npm test
 
 # Dans un 2e terminal (voir « Paiement ») :
 stripe listen --forward-to localhost:3000/api/webhooks/stripe
+# Ou 
+stripe listen --forward-to localhost:3000/api/webhooks/stripe --events checkout.session.completed,payment_intent.succeeded,payment_intent.payment_failed,checkout.session.expired
 
+# Dans 1er terminal
 npm run dev                   # http://localhost:3000
 ```
-
-Aucune option `--config` n'est nécessaire : Prisma trouve automatiquement [`prisma.config.ts`](prisma.config.ts).
 
 ## Configuration de l'environnement
 
@@ -87,6 +88,10 @@ Le fichier `.env` n'est **jamais déposé dans Git** (voir `.gitignore`). Ses no
 | `NEXT_PUBLIC_APP_URL` | Adresse du site, utilisée pour les retours de Stripe : `http://localhost:3000` |
 | `STRIPE_SECRET_KEY` | Clé secrète Stripe **de test** (`sk_test_…` ; une clé `sk_live_` est refusée au démarrage) |
 | `STRIPE_WEBHOOK_SECRET` | Secret `whsec_…` affiché par `stripe listen` (voir [Paiement](#paiement-stripe)) |
+| `NEXT_PUBLIC_CLERK_SIGN_IN_URL` | `/sign-in` : utilise notre page de connexion ([`app/(auth)/sign-in`](app/(auth)/sign-in/[[...sign-in]]/page.tsx)) au lieu de la page hébergée par Clerk |
+| `NEXT_PUBLIC_CLERK_SIGN_UP_URL` | `/sign-up` : utilise notre page d'inscription ([`app/(auth)/sign-up`](app/(auth)/sign-up/[[...sign-up]]/page.tsx)) |
+| `NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL` | page affichée après la connexion (`/`) |
+| `NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL` | page affichée après l'inscription (`/`) |
 
 Les variables sont validées avec Zod ([`lib/validation/env.ts`](lib/validation/env.ts), utilisé par [`lib/env.ts`](lib/env.ts)) : si l'une est absente ou mal formée, le serveur affiche son **nom** (jamais sa valeur).
 
@@ -178,8 +183,6 @@ npx prisma migrate dev --name x  # nouvelle migration (base de développement)
 npx prisma studio                # explorer les données
 ```
 
-> Ne jamais lancer `prisma migrate reset` sans l'accord de l'équipe : cette commande efface toutes les données.
-
 ## Transaction et concurrence
 
 La création de la commande ([`lib/services/commande.ts`](lib/services/commande.ts), `creerCommande`) est **une seule transaction** `prisma.$transaction` : relire le panier, **réserver le stock**, créer la commande `PENDING` et ses lignes, vider le panier. Si une étape échoue, rien n'est enregistré.
@@ -190,10 +193,7 @@ Preuve : [`scripts/essai-concurrence.ts`](scripts/essai-concurrence.ts) lance **
 
 ```bash
 npm run essai:concurrence
-# équivalent : npx tsx --conditions=react-server scripts/essai-concurrence.ts
 ```
-
-(L'option `--conditions=react-server` est nécessaire parce que `lib/prisma.ts` commence par `import "server-only"`.)
 
 Sortie obtenue :
 
@@ -267,7 +267,7 @@ Un paiement refusé (`payment_intent.payment_failed`) ne change pas le statut : 
    stripe listen --print-secret
    ```
 
-   La commande affiche `Your webhook signing secret is whsec_…` : copier cette valeur dans **`STRIPE_WEBHOOK_SECRET`** du fichier `.env`. 
+   La commande affiche `whsec_…` : copier cette valeur dans **`STRIPE_WEBHOOK_SECRET`** du fichier `.env`. 
 
    Puis:
    
@@ -277,7 +277,6 @@ Un paiement refusé (`payment_intent.payment_failed`) ne change pas le statut : 
 
    Laisser ce terminal ouvert et (re)démarrer `npm run dev`: chaque événement y apparaît avec la réponse du serveur (`[200]`).
 
-   (Facultatif) Pour ne recevoir que les événements traités : ajouter `--events checkout.session.completed,payment_intent.succeeded,payment_intent.payment_failed,checkout.session.expired`.
 
 ### Scénario de paiement
 
@@ -339,5 +338,5 @@ Types : `feat`, `update`, `docs`, `chore`, `test`, `fix`. Exemple : `feat : US-0
 
 | Membre | Rôle |
 |---|---|
-| Toleen Msabeh | Back-end et paiements (Prisma, commandes, prix et taxes, Stripe, webhooks) |
-| Unaiza Bhatti | Front-end et catalogue (interfaces Next.js, authentification, catalogue, panier, administration) |
+| Toleen Msabeh | Back-end et paiements (Catalogue, Prisma, commandes, prix et taxes, Stripe, webhooks) |
+| Unaiza Bhatti | Front-end (interfaces Next.js, authentification, panier, administration) |
