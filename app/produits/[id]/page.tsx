@@ -7,7 +7,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Show, SignInButton } from "@clerk/nextjs";
+import { Show } from "@clerk/nextjs";
 import { obtenirProduit } from "@/lib/services/catalogue";
 import { LIBELLES_CATEGORIE, libellesPrix } from "@/lib/services/format";
 import { produitIdSchema } from "@/lib/validation/catalogue";
@@ -153,19 +153,14 @@ async function DetailProduit({ params }: Pick<PageProps<"/produits/[id]">, "para
                 />
               </Show>
 
+              {/* Visiteur : quantité et total visibles ; « Ajouter au panier » ouvre la connexion (RM-01). */}
               <Show when="signed-out">
-                <p className="mb-4 text-sm leading-relaxed text-zinc-600">
-                  Connectez-vous à votre compte pour ajouter ce produit à votre panier et passer commande.
-                </p>
-
-                <SignInButton>
-                  <button
-                    type="button"
-                    className="w-full rounded-xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
-                  >
-                    Se connecter pour commander
-                  </button>
-                </SignInButton>
+                <FormulaireAjoutPanier
+                  productId={produit.id}
+                  priceCents={produit.priceCents}
+                  stock={produit.stock}
+                  connecte={false}
+                />
               </Show>
             </>
           )}
